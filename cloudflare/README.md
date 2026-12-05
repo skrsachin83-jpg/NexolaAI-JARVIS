@@ -30,6 +30,6 @@ This is a separate review candidate at [nexolaai-worker-v5.9.0.js](./nexolaai-wo
 3. Replace the editor contents with the complete contents of `cloudflare/nexolaai-worker-v5.9.0.js`.
 4. Save and deploy. Keep existing D1/AI bindings and secrets; never paste secret values into source code.
 5. Open `https://nexolaai.skrsachin83.workers.dev/status` and confirm the JSON contains `"version":"5.9.0"`.
-6. For a controlled test deployment only, set `TTS_DAILY_LIMIT=1`. Default: 400 Gemini TTS calls per IST day.
+6. For a controlled test deployment only, set `TTS_DAILY_LIMIT=1`. Default: 100 outbound Gemini TTS calls per IST day. Preflight rejections do not count; a request that receives an upstream Gemini response does count.
 
 **Rollback:** In the same Dashboard editor, paste the previous `cloudflare/worker.js` contents and deploy that prior version again.
