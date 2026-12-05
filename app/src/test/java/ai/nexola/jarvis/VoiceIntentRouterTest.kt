@@ -2,6 +2,7 @@ package ai.nexola.jarvis
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import ai.nexola.AvatarVoiceRouting
 import org.junit.Test
 
 class VoiceIntentRouterTest {
@@ -135,6 +136,7 @@ class VoiceIntentRouterTest {
         assertEquals(Avatar.NEXULA.strengths, Avatar.DEVICE.strengths)
         assertEquals(Avatar.NEXULA.allowedTools, Avatar.DEVICE.allowedTools)
         assertEquals(Avatar.NEXULA.engineTier, Avatar.DEVICE.engineTier)
+        assertEquals(Avatar.NEXULA, AvatarVoiceRouting.voiceAvatarFor(Avatar.DEVICE))
     }
 
     @Test fun originalCharacterPersonalityTextAndAddressWordsRemain() {
@@ -143,6 +145,11 @@ class VoiceIntentRouterTest {
         assertTrue(Avatar.FRIDAY.personalityPrompt.startsWith("You are Friday — the more modern, energetic successor to Jarvis."))
         assertTrue(Avatar.ULTRON.personalityPrompt.startsWith("You speak in the style of Ultron: cold, dramatic, superior, and philosophically sarcastic."))
         assertTrue(Avatar.RIYA.personalityPrompt.startsWith("PERSONA — RIYA: You are Riya, a fictional adult Indian romantic AI companion"))
+        listOf(Avatar.NEXULA, Avatar.JARVIS, Avatar.FRIDAY, Avatar.ULTRON, Avatar.RIYA).forEach {
+            assertTrue(it.personalityPrompt.contains("The tag is removed before speaking."))
+            assertTrue(it.personalityPrompt.contains("no markdown, no emojis."))
+            assertTrue(it.personalityPrompt.indexOf("ROLE:") > it.personalityPrompt.indexOf("no markdown, no emojis."))
+        }
         assertEquals("सर", Avatar.JARVIS.address)
         assertEquals("सर", Avatar.NEXULA.address)
         assertEquals("बॉस", Avatar.FRIDAY.address)
