@@ -35,10 +35,6 @@ object OfflineAvatarSpeech {
         val token = generation
         val app = context.applicationContext
         val prefs = app.getSharedPreferences("nexolaai", Context.MODE_PRIVATE)
-        val savedName = prefs.getString("offline_voice_voice_name_${avatar.name}", null)
-        val savedAndEnabled = prefs.getBoolean("offline_voice_is_set_${avatar.name}", false) &&
-            prefs.getBoolean("offline_voice_offline_enabled_${avatar.name}", false) &&
-            !savedName.isNullOrBlank()
         val profile = FreeVoiceMatcher.profile(avatar)
 
         var engine: TextToSpeech? = null
@@ -63,29 +59,45 @@ object OfflineAvatarSpeech {
                     requiresNetwork = voice.isNetworkConnectionRequired
                 )
             }
-            val rankedNames = FreeVoiceMatcher.rank(candidates, avatar, text).map { it.name }
             val byName = available.associateBy { it.name }
-            val ordered = mutableListOf<Voice>()
-            if (savedAndEnabled) savedName?.let(byName::get)?.let { ordered.add(it) }
-            rankedNames.forEach { name -> byName[name]?.let { ordered.add(it) } }
-            val uniqueOrdered = ordered.distinctBy { it.name }
-
-            var selected: Voice? = null
-            for (candidate in uniqueOrdered) {
-                if (tts.setVoice(candidate) != TextToSpeech.ERROR) {
-                    selected = candidate
-                    break
+            val manualAssignments = FreeVoiceAssignmentPlanner.priority.mapNotNull { character ->
+                val name = prefs.getString("offline_voice_voice_name_${character.name}", null)
+                if (prefs.getBoolean("offline_voice_is_set_${character.name}", false) && !name.isNullOrBlank()) {
+                    character to (name to prefs.getFloat("offline_voice_pitch_${character.name}", FreeVoiceMatcher.profile(character).pitch))
+                } else null
+            }.toMap()
+            val persistedAssignments = FreeVoiceAssignmentPlanner.priority.mapNotNull { character ->
+                val name = prefs.getString("offline_voice_auto_voice_name_${character.name}", null)
+                if (!name.isNullOrBlank()) character to (name to prefs.getFloat("offline_voice_auto_pitch_${character.name}", FreeVoiceMatcher.profile(character).pitch))
+                else null
+            }.toMap()
+            val assignments = FreeVoiceAssignmentPlanner.assign(candidates, manualAssignments, persistedAssignments)
+            val editor = prefs.edit()
+            assignments.forEach { (character, assignment) ->
+                if (character !in manualAssignments && assignment.voiceName != null && assignment.pitch != null) {
+                    editor.putString("offline_voice_auto_voice_name_${character.name}", assignment.voiceName)
+                    editor.putFloat("offline_voice_auto_pitch_${character.name}", assignment.pitch)
                 }
             }
-            if (selected == null) {
+            editor.putString(
+                "offline_voice_auto_collision_warning",
+                assignments.values.mapNotNull { it.warning }.distinct().joinToString("; ")
+            ).apply()
+
+            val isManual = avatar in manualAssignments
+            val assignment = assignments[avatar]
+            val selectedName = if (isManual) manualAssignments[avatar]?.first else assignment?.voiceName
+            val selected = selectedName?.let(byName::get)
+            if (selected == null || tts.setVoice(selected) == TextToSpeech.ERROR) {
                 activeEngine = null
                 tts.shutdown()
-                failed("इस फोन में इस character के लिए कोई usable offline TTS voice उपलब्ध नहीं है।")
+                val warning = assignment?.warning?.let { " $it" }.orEmpty()
+                failed("इस character के लिए सुरक्षित offline voice उपलब्ध नहीं है।$warning")
                 return@TextToSpeech
             }
 
-            val pitch = if (savedAndEnabled) prefs.getFloat("offline_voice_pitch_${avatar.name}", profile.pitch) else profile.pitch
-            val rate = if (savedAndEnabled) prefs.getFloat("offline_voice_rate_${avatar.name}", profile.rate) else profile.rate
+            val pitch = if (isManual) prefs.getFloat("offline_voice_pitch_${avatar.name}", profile.pitch) else (assignment?.pitch ?: profile.pitch)
+            val rate = if (isManual) prefs.getFloat("offline_voice_rate_${avatar.name}", profile.rate) else profile.rate
             tts.setPitch(pitch)
             tts.setSpeechRate(rate)
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
