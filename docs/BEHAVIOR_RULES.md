@@ -154,3 +154,19 @@ Meeting Notes is implemented as a separate opt-in mode described below. It remai
 
 ## R. Groq routing test coverage limitation
 The current Android branch and the existing Cloudflare Worker have no Groq provider route, Groq client, or Groq key configuration. The existing Worker routes are Claude, OpenAI, Gemini and Cloudflare AI. A meaningful missing-key / timeout / HTTP 429 Groq fallback test cannot be added without introducing a new Groq integration and changing Worker configuration/secrets. Do not add a disconnected fake policy test or silently introduce a new provider as part of this Android-only change.
+
+
+## S. Character roles — Phase 1 metadata only
+
+The following role metadata describes character specialization. It does not enforce tool access; runtime tool enforcement is deferred to Phase 2. No existing behavior rule is relaxed.
+
+| Character | Role title | Strengths | Engine tier | Allowed tools |
+|---|---|---|---|---|
+| NEXULA | मुख्य दिमाग | General help, specialist handoff, tool coordination | BALANCED | All ToolId values |
+| JARVIS | निजी सचिव | Read-only calendar, alarms/timers, memory, daily brief, system check, phone actions | BALANCED | All ToolId values |
+| FRIDAY | तेज़ मददगार | Quick answers, web/YouTube search, weather/news, translation, app launch | FAST | SET_TIMER, OPEN_APP, FLASHLIGHT, VOLUME, YOUTUBE_SEARCH, WEB_SEARCH |
+| ULTRON | गहरा सोचने वाला | Code, maths, planning, step-by-step analysis, devil's-advocate critique | DEEP | None |
+| RIYA | साथी | Friendly conversation, mood support, Hindi/English practice | FAST | None |
+| DEVICE | मुख्य दिमाग | Existing device-usage companion profile | BALANCED | Same metadata as NEXULA; voice routing remains NEXULA |
+
+Every speaking character retains its original personality text and TAG_RULE; one short ROLE paragraph is appended after it. Riya's existing persona limits remain unchanged. Riya is never auto-selected. DEVICE continues to map to NEXULA. Tool permissions are descriptive metadata only in this phase.
