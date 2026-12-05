@@ -96,7 +96,7 @@ object OfflineAvatarSpeech {
                 return@TextToSpeech
             }
 
-            val pitch = if (isManual) prefs.getFloat("offline_voice_pitch_${avatar.name}", profile.pitch) else (assignment?.pitch ?: profile.pitch)
+            val pitch = if (isManual) prefs.getFloat("offline_voice_pitch_${avatar.name}", profile.pitch).coerceIn(0.60f, 1.40f) else (assignment?.pitch ?: profile.pitch)
             val rate = if (isManual) prefs.getFloat("offline_voice_rate_${avatar.name}", profile.rate) else profile.rate
             tts.setPitch(pitch)
             tts.setSpeechRate(rate)
