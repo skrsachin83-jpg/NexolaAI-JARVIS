@@ -75,3 +75,65 @@ class VoiceEngineModeTest {
         assertEquals(VoiceEngineMode.FREE_TTS_ONLY, VoiceEngineMode.fromPreference("free_tts_only"))
     }
 }
+
+
+class FreeVoiceAssignmentPlannerTest {
+    private fun assertNoCloseDuplicate(assignments: Map<Avatar, FreeVoiceAssignment>) {
+        val assigned = assignments.filterValues { it.voiceName != null && it.pitch != null }
+        assigned.forEach { (avatar, a) ->
+            assigned.forEach { (other, b) ->
+                if (avatar != other && a.voiceName == b.voiceName) {
+                    org.junit.Assert.assertTrue(
+                        "${avatar.name} and ${other.name} collide on ${a.voiceName}",
+                        kotlin.math.abs(a.pitch!! - b.pitch!!) >= 0.25f
+                    )
+                }
+            }
+        }
+    }
+
+    private fun voices(count: Int, language: String = "en") =
+        (1..count).map { FreeVoiceCandidate("$language-voice-$it", if (language == "hi") "hi-IN" else "en-IN") }
+
+    @Test fun oneVoiceLeavesOnlySafeAssignmentsAndWarnsForUnassignableAvatar() {
+        val result = FreeVoiceAssignmentPlanner.assign(voices(1))
+        assertNoCloseDuplicate(result)
+        org.junit.Assert.assertTrue(result.values.any { it.voiceName == null && it.warning != null })
+    }
+
+    @Test fun twoVoicesShareOnlyWithSafePitchSpacing() {
+        val result = FreeVoiceAssignmentPlanner.assign(voices(2))
+        assertNoCloseDuplicate(result)
+        org.junit.Assert.assertTrue(result.values.any { it.voiceName != null })
+    }
+
+    @Test fun fiveVoicesGiveEveryAvatarAnUnusedVoice() {
+        val result = FreeVoiceAssignmentPlanner.assign(voices(5))
+        assertNoCloseDuplicate(result)
+        org.junit.Assert.assertEquals(5, result.values.count { it.voiceName != null })
+        org.junit.Assert.assertEquals(5, result.values.mapNotNull { it.voiceName }.distinct().size)
+    }
+
+    @Test fun hindiOnlyVoiceListRemainsCollisionSafe() {
+        val result = FreeVoiceAssignmentPlanner.assign(voices(5, "hi"))
+        assertNoCloseDuplicate(result)
+        org.junit.Assert.assertEquals(5, result.values.mapNotNull { it.voiceName }.distinct().size)
+    }
+
+    @Test fun englishOnlyVoiceListRemainsCollisionSafe() {
+        val result = FreeVoiceAssignmentPlanner.assign(voices(5, "en"))
+        assertNoCloseDuplicate(result)
+        org.junit.Assert.assertEquals(5, result.values.mapNotNull { it.voiceName }.distinct().size)
+    }
+
+    @Test fun handSavedVoiceOverridesPersistedAutomaticAssignment() {
+        val manual = mapOf(Avatar.JARVIS to ("hand-picked" to 1.0f))
+        val persisted = mapOf(Avatar.JARVIS to ("auto-picked" to 0.9f))
+        val result = FreeVoiceAssignmentPlanner.assign(
+            voices(2) + FreeVoiceCandidate("hand-picked", "en-IN"),
+            manual,
+            persisted
+        )
+        org.junit.Assert.assertEquals("hand-picked", result[Avatar.JARVIS]?.voiceName)
+    }
+}
