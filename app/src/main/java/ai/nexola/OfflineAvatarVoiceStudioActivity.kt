@@ -76,7 +76,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         body.addView(label("Pitch", 13f, 0xFFFFD36A.toInt(), true))
         pitchValue = label("1.00", 12f)
         body.addView(pitchValue)
-        pitch = SeekBar(this).apply { max = 200; progress = 100 }
+        pitch = SeekBar(this).apply { max = 140; progress = 100 }
         body.addView(pitch)
         body.addView(label("Rate", 13f, 0xFFFFD36A.toInt(), true))
         rateValue = label("1.00", 12f)
@@ -195,7 +195,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         val pitchStart = if (saved) prefs.getFloat(key("pitch"), spec.pitch) else spec.pitch
         val rateStart = if (saved) prefs.getFloat(key("rate"), spec.rate) else spec.rate
         updating = true
-        pitch.progress = (pitchStart * 100).toInt().coerceIn(25, 200)
+        pitch.progress = (pitchStart * 100).toInt().coerceIn(60, 140)
         rate.progress = (rateStart * 100).toInt().coerceIn(25, 200)
         offlineSwitch.isChecked = saved && prefs.getBoolean(key("offline_enabled"), false)
         offlineSwitch.isEnabled = true
@@ -240,7 +240,8 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         val newRate = rate.progress / 100f
         for (other in avatars.filter { it != currentAvatar }) {
             val otherName = prefs.getString("offline_voice_voice_name_${other}", null)
-            val otherPitch = prefs.getFloat("offline_voice_pitch_${other}", Float.NaN)
+                ?: prefs.getString("offline_voice_auto_voice_name_${other}", null)
+            val otherPitch = prefs.getFloat("offline_voice_pitch_${other}", prefs.getFloat("offline_voice_auto_pitch_${other}", Float.NaN))
             if (otherName == selected.name && (otherPitch.isNaN() || kotlin.math.abs(newPitch - otherPitch) < 0.25f)) {
                 toast("ये आवाज़ किसी दूसरे किरदार जैसी है")
                 return
@@ -273,11 +274,11 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private fun sliderListener(onValue: (Float) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-            if (progress < 25) {
-                seekBar?.progress = 25
-                onValue(0.25f)
+            if (progress < 60) {
+                seekBar?.progress = 60
+                onValue(0.60f)
             } else {
-                onValue(progress.coerceAtMost(200) / 100f)
+                onValue(progress.coerceAtMost(140) / 100f)
             }
         }
         override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
