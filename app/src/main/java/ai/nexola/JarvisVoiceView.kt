@@ -45,7 +45,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private lateinit var coreCaption: TextView
     private lateinit var brandTitle: TextView
     private lateinit var roleTitleText: TextView
-    private lateinit var subtitleText
+    private lateinit var subtitleText: TextView
 
     init {
         orientation = VERTICAL
