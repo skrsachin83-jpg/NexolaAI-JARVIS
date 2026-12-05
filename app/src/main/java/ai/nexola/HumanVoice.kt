@@ -157,7 +157,7 @@ class HumanVoice(
                 val body = try { (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
                 val responseJson = try { JSONObject(body) } catch (_: Exception) { null }
                 val code = responseJson?.optString("code").orEmpty()
-                if (status == 429 && code in QUOTA_ERROR_CODES) {
+                if (status == 429 && isQuotaErrorCode(code)) {
                     val detail = responseJson?.optString("error")?.ifBlank { "Gemini voice quota reached" }
                         ?: body.take(320).ifBlank { "Gemini voice quota reached" }
                     quotaGate.onQuotaReached(); persistQuotaState(); publishCloudStatus(LIMIT_STATUS)
@@ -266,7 +266,7 @@ class HumanVoice(
         private const val QUOTA_BLOCKED_UNTIL_KEY = "cloud_voice_blocked_until"
         private const val CLOUD_ON_STATUS = "Cloud voice ON"
         private const val LIMIT_STATUS = "Limit reached - free voice"
-        private val QUOTA_ERROR_CODES = setOf("GEMINI_QUOTA", "TTS_DAILY_CAP")
+        internal fun isQuotaErrorCode(code: String): Boolean = code == "GEMINI_QUOTA" || code == "TTS_DAILY_CAP"
         private val VOICE_ID_PATTERN = Regex("^voice_[A-Za-z0-9_-]{3,160}$")
     }
 }
