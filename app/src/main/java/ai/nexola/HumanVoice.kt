@@ -159,7 +159,7 @@ class HumanVoice(
             if (requestToken != null && requestToken != requestId) {
                 connection.disconnect()
                 if (activeConnection === connection) activeConnection = null
-                quotaGate.onCloudFailure()
+                onCloudFailureAndPersist()
                 return null
             }
             val payload = JSONObject()
@@ -179,7 +179,7 @@ class HumanVoice(
                     quotaGate.onQuotaReached(); persistQuotaState(); publishCloudStatus(LIMIT_STATUS)
                     lastFailure = "Gemini voice limit reached (HTTP 429): $detail"
                 } else {
-                    quotaGate.onCloudFailure()
+                    onCloudFailureAndPersist()
                     val reason = responseJson?.optString("detail")?.takeIf { it.isNotBlank() }
                         ?: responseJson?.optString("error")?.takeIf { it.isNotBlank() }
                         ?: body.take(320)
@@ -194,7 +194,7 @@ class HumanVoice(
             }
             val contentType = connection.contentType ?: ""
             if (!contentType.contains("audio", ignoreCase = true)) {
-                quotaGate.onCloudFailure()
+                onCloudFailureAndPersist()
                 val detail = try { connection.inputStream.bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
                 lastFailure = "TTS returned non-audio response (" + contentType + ")" + if (detail.isBlank()) "" else ": " + detail.take(240)
                 return null
@@ -207,7 +207,7 @@ class HumanVoice(
                 else -> null
             }
             if (quickCache && finalDest == null) {
-                quotaGate.onCloudFailure()
+                onCloudFailureAndPersist()
                 lastFailure = "Quick voice cache requires the X-NexolaAI-Voice response header."
                 return null
             }
@@ -216,16 +216,16 @@ class HumanVoice(
             connection.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
             if (file.length() < 1000L) {
                 file.delete()
-                quotaGate.onCloudFailure()
+                onCloudFailureAndPersist()
                 null
             } else if (finalDest != null) {
-                if (file.renameTo(finalDest)) finalDest else { file.delete(); quotaGate.onCloudFailure(); null }
+                if (file.renameTo(finalDest)) finalDest else { file.delete(); onCloudFailureAndPersist(); null }
             } else {
                 quotaGate.onCloudSuccess(); persistQuotaState(); publishCloudStatus(CLOUD_ON_STATUS)
                 file
             }
         } catch (e: Exception) {
-            quotaGate.onCloudFailure()
+            onCloudFailureAndPersist()
             lastFailure = ("TTS network/read error: " + (e.message ?: e.javaClass.simpleName)).take(360)
             null
         } finally {
