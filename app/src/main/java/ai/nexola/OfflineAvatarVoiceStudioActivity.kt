@@ -23,6 +23,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
     private lateinit var rate: SeekBar
     private lateinit var save: Button
     private lateinit var offlineSwitch: Switch
+    private lateinit var bodyContainer: LinearLayout
     private val avatars = listOf("JARVIS", "ULTRON", "FRIDAY", "RIYA", "NEXULA")
     private var currentAvatar = "JARVIS"
     private var voices: List<Voice> = emptyList()
@@ -44,6 +45,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         }
         ready = true
         loadAvatar(currentAvatar)
+        showVoiceCollisionCard()
     }
 
     private fun buildUi() {
@@ -53,7 +55,8 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             setBackgroundColor(0xFF0B0B10.toInt())
         }
         val scroll = ScrollView(this)
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        bodyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val body = bodyContainer
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("OFFLINE VOICE STUDIO", 22f, 0xFFFFD36A.toInt(), true))
@@ -83,12 +86,12 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         save = button("ये रखो")
         body.addView(save)
         offlineSwitch = Switch(this).apply {
-            text = "इस किरदार के लिए Offline mode चालू करें"
+            text = "Manual Offline Override: हमेशा Offline आवाज़ इस्तेमाल करें"
             setTextColor(0xFFFFFFFF.toInt())
             isEnabled = true
         }
         body.addView(offlineSwitch)
-        body.addView(label("Offline mode तभी चालू होगा जब इस avatar की चुनी हुई आवाज़ सेव हो।", 11f))
+        body.addView(label("OFF = Auto: पहले Voice Studio, असफल होने पर सेव की हुई Offline आवाज़। ON = Manual Offline Override: इस किरदार के लिए हमेशा Offline आवाज़।", 11f))
         setContentView(root)
 
         avatarPicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -127,6 +130,41 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         card.addView(label("यह सिर्फ जानकारी है। कोई आवाज़ अपने-आप सेट या चालू नहीं होगी।", 11f))
         val dismiss = button("समझ गया"); card.addView(dismiss); body.addView(card, 2)
         dismiss.setOnClickListener { prefs.edit().putBoolean("offline_voice_missing_card_dismissed", true).apply(); body.removeView(card) }
+    }
+
+    private fun showVoiceCollisionCard() {
+        if (!::bodyContainer.isInitialized || !::engine.isInitialized) return
+        val candidates = engine.voices.orEmpty().map { voice ->
+            FreeVoiceCandidate(
+                name = voice.name,
+                localeTag = voice.locale.toLanguageTag(),
+                features = voice.features.orEmpty(),
+                quality = voice.quality,
+                requiresNetwork = voice.isNetworkConnectionRequired
+            )
+        }
+        val manual = FreeVoiceAssignmentPlanner.priority.mapNotNull { avatar ->
+            val name = prefs.getString("offline_voice_voice_name_${avatar.name}", null)
+            if (prefs.getBoolean("offline_voice_is_set_${avatar.name}", false) && !name.isNullOrBlank()) {
+                avatar to (name to prefs.getFloat("offline_voice_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar).pitch))
+            } else null
+        }.toMap()
+        val persisted = FreeVoiceAssignmentPlanner.priority.mapNotNull { avatar ->
+            val name = prefs.getString("offline_voice_auto_voice_name_${avatar.name}", null)
+            if (!name.isNullOrBlank()) avatar to (name to prefs.getFloat("offline_voice_auto_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar).pitch))
+            else null
+        }.toMap()
+        val warnings = FreeVoiceAssignmentPlanner.assign(candidates, manual, persisted)
+            .values.mapNotNull { it.warning }.distinct()
+        if (warnings.isEmpty()) return
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(0xFF3A2525.toInt())
+        }
+        card.addView(label("OFFLINE VOICE COLLISION WARNING", 13f, 0xFFFFD36A.toInt(), true))
+        card.addView(label(warnings.joinToString("\\n"), 12f))
+        bodyContainer.addView(card, 2)
     }
 
     private fun loadAvatar(avatar: String) {
