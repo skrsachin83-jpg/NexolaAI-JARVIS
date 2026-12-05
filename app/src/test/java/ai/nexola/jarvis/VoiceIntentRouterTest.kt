@@ -102,4 +102,51 @@ class VoiceIntentRouterTest {
         assertEquals(CalendarReadRange.TOMORROW, (VoiceIntentRouter.route("kal ka schedule") as VoiceIntent.CalendarRead).range)
         assertEquals(CalendarReadRange.NEXT_EVENT, (VoiceIntentRouter.route("next event") as VoiceIntent.CalendarRead).range)
     }
+
+
+
+    @Test fun characterRoleMetadataAndToolBoundariesAreCorrect() {
+        val speaking = listOf(Avatar.NEXULA, Avatar.JARVIS, Avatar.FRIDAY, Avatar.ULTRON, Avatar.RIYA)
+        speaking.forEach { avatar ->
+            assertTrue(avatar.roleTitle.isNotBlank())
+            assertTrue(avatar.strengths.size >= 3)
+            assertTrue(avatar.personalityPrompt.contains("Start EVERY reply"))
+            assertTrue(avatar.personalityPrompt.contains("ROLE:"))
+            assertTrue(avatar.personalityPrompt.trimEnd().endsWith("नहीं करूँगी।") ||
+                avatar.personalityPrompt.trimEnd().endsWith("नहीं करूँगा।"))
+        }
+
+        val allTools = ToolId.values().toSet()
+        assertEquals(allTools, Avatar.NEXULA.allowedTools)
+        assertEquals(allTools, Avatar.JARVIS.allowedTools)
+        assertEquals(EngineTier.BALANCED, Avatar.NEXULA.engineTier)
+        assertEquals(EngineTier.BALANCED, Avatar.JARVIS.engineTier)
+        assertEquals(
+            setOf(ToolId.SET_TIMER, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME,
+                ToolId.YOUTUBE_SEARCH, ToolId.WEB_SEARCH),
+            Avatar.FRIDAY.allowedTools
+        )
+        assertEquals(EngineTier.FAST, Avatar.FRIDAY.engineTier)
+        assertTrue(Avatar.ULTRON.allowedTools.isEmpty())
+        assertTrue(Avatar.RIYA.allowedTools.isEmpty())
+        assertEquals(EngineTier.DEEP, Avatar.ULTRON.engineTier)
+        assertEquals(EngineTier.FAST, Avatar.RIYA.engineTier)
+        assertEquals(Avatar.NEXULA.roleTitle, Avatar.DEVICE.roleTitle)
+        assertEquals(Avatar.NEXULA.strengths, Avatar.DEVICE.strengths)
+        assertEquals(Avatar.NEXULA.allowedTools, Avatar.DEVICE.allowedTools)
+        assertEquals(Avatar.NEXULA.engineTier, Avatar.DEVICE.engineTier)
+    }
+
+    @Test fun originalCharacterPersonalityTextAndAddressWordsRemain() {
+        assertTrue(Avatar.JARVIS.personalityPrompt.startsWith("You are Jarvis — Tony Stark's original AI."))
+        assertTrue(Avatar.NEXULA.personalityPrompt.startsWith("You are Nexula, the user's core personal AI assistant:"))
+        assertTrue(Avatar.FRIDAY.personalityPrompt.startsWith("You are Friday — the more modern, energetic successor to Jarvis."))
+        assertTrue(Avatar.ULTRON.personalityPrompt.startsWith("You speak in the style of Ultron: cold, dramatic, superior, and philosophically sarcastic."))
+        assertTrue(Avatar.RIYA.personalityPrompt.startsWith("PERSONA — RIYA: You are Riya, a fictional adult Indian romantic AI companion"))
+        assertEquals("सर", Avatar.JARVIS.address)
+        assertEquals("सर", Avatar.NEXULA.address)
+        assertEquals("बॉस", Avatar.FRIDAY.address)
+        assertEquals("इंसान", Avatar.ULTRON.address)
+        assertEquals("जान", Avatar.RIYA.address)
+    }
 }
