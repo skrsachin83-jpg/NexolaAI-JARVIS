@@ -148,7 +148,7 @@ object FreeVoiceAssignmentPlanner {
                 else result[avatar] = FreeVoiceAssignment(null, null, "No safe pitch slot for ${avatar.name}.")
             } else {
                 val clashing = ranked.firstOrNull()?.name
-                val names = (used[clashing].orEmpty().map { it.first } + avatar).distinct().joinToString(", ") { it.name }
+                val names = (clashing?.let { used[it] }.orEmpty().map { it.first } + avatar).distinct().joinToString(", ") { it.name }
                 result[avatar] = FreeVoiceAssignment(null, null, "Voice collision: $names")
             }
         }
