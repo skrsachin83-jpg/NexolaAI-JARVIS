@@ -36,7 +36,7 @@ object FreeVoiceMatcher {
     fun preferredLanguage(avatar: Avatar, text: String): String {
         if (text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.DEVANAGARI }) return "hi"
         val latinWords = text.lowercase(Locale.ROOT).split(Regex("[^a-z]+")).filter { it.isNotBlank() }
-        if (latinWords.isEmpty()) return FreeVoiceMatcher.FreeVoiceMatcher.profile(avatar).language
+        if (latinWords.isEmpty()) return FreeVoiceMatcher.profile(avatar).language
         if (latinWords.any { it in HINGLISH_HINTS }) return "hi"
         return "en"
     }
