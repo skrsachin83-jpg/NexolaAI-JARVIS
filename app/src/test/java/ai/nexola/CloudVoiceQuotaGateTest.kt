@@ -70,4 +70,13 @@ class CloudVoiceQuotaGateTest {
         assertTrue(gate.shouldUseOffline())
     }
 
+    @Test fun interruptedProbeAfterProcessRestartIsBlockedAgain() {
+        var now = 90_000L
+        val gate = CloudVoiceQuotaGate({ now }, initialProbeInFlight = true)
+        gate.recoverInterruptedProbe()
+        assertFalse(gate.isProbeInFlight)
+        assertEquals(now + CloudVoiceQuotaGate.DEFAULT_BLOCK_DURATION_MS, gate.blockedUntilMillis)
+        assertTrue(gate.shouldUseOffline())
+    }
+
 }
