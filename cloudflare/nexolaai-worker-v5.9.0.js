@@ -526,6 +526,22 @@ async function handleTTS(request, env, cors) {
   return json({ error: "ElevenLabs आवाज़ नहीं बनी।" + (env.HIDE_ERRORS === "1" ? "" : " [" + errors.join(" ; ").slice(0, 500) + "]") }, 502, cors);
 }
 
+/* ---------------- IST daily Gemini TTS request cap ---------------- */
+async function reserveTtsDailyGeminiCall(env) {
+  const configured = parseInt(String(env.TTS_DAILY_LIMIT || "100"), 10);
+  const limit = Number.isFinite(configured) && configured > 0 ? configured : 100;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const istDay = values.year + "-" + values.month + "-" + values.day;
+  const row = await env.DB.prepare(
+    "INSERT INTO tts_daily_usage (day, n) VALUES (?, 1) " +
+    "ON CONFLICT(day) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n"
+  ).bind(istDay, limit).first();
+  return !!row;
+}
+
 /* ---------------- POST /tts-human — Gemini natural voice ---------------- */
 // Uses the Gemini TTS model over v1beta. Keep this separate from /tts so the
 // existing ElevenLabs endpoint and its response format remain unchanged.
@@ -612,24 +628,8 @@ async function handleTtsHuman(request, env, cors, routeAvatar = null) {
   // DEVICE is mapped to NEXULA by the Android avatar router; no stock/prebuilt fallback exists.
   const designed = await designedVoiceId(env, avatar);
   if (!designed) return json({ error: "इस अवतार की Voice Studio voice सेव नहीं है।" }, 409, cors);
-  // Count only admitted /tts-human calls with a saved avatar voice and a configured Gemini key.
-  // Conditional D1 UPSERT follows bump()'s counter pattern without counting rejected calls.
   if (!(env.GEMINI_API_KEY || env.GEMINI)) {
     return json({ error: "GEMINI_API_KEY is not configured" }, 503, cors);
-  }
-  const configuredDailyLimit = parseInt(String(env.TTS_DAILY_LIMIT || "400"), 10);
-  const dailyLimit = Number.isFinite(configuredDailyLimit) && configuredDailyLimit > 0 ? configuredDailyLimit : 400;
-  const istParts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(new Date());
-  const istPart = Object.fromEntries(istParts.map(part => [part.type, part.value]));
-  const istDay = istPart.year + "-" + istPart.month + "-" + istPart.day;
-  const dailyUsage = await env.DB.prepare(
-    "INSERT INTO tts_daily_usage (day, n) VALUES (?, 1) " +
-    "ON CONFLICT(day) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n"
-  ).bind(istDay, dailyLimit).first();
-  if (!dailyUsage) {
-    return json({ code: "TTS_DAILY_CAP", error: "Daily Gemini voice limit reached. Try again after the IST day resets." }, 429, cors);
   }
   const out = await geminiSpeak(env, designed, selected.style, text);
   if (!out.ok) {
@@ -704,6 +704,12 @@ async function geminiSpeak(env, voice, style, text) {
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
     const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+    // Count only outbound Gemini calls; preflight rejections consume no quota.
+    let admitted;
+    try { admitted = await reserveTtsDailyGeminiCall(env); }
+    catch (e) { return { ok: false, status: 503, error: "Gemini TTS daily counter unavailable", detail: scrub(e?.message) }; }
+    if (!admitted) return { ok: false, status: 429, code: "TTS_DAILY_CAP", error: "Daily Gemini voice limit reached. Try again after the IST day resets." };
+
     let upstream;
     try {
       upstream = await fetch(endpoint, {
