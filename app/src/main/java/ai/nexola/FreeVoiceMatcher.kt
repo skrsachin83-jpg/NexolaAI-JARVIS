@@ -36,7 +36,7 @@ object FreeVoiceMatcher {
     fun preferredLanguage(avatar: Avatar, text: String): String {
         if (text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.DEVANAGARI }) return "hi"
         val latinWords = text.lowercase(Locale.ROOT).split(Regex("[^a-z]+")).filter { it.isNotBlank() }
-        if (latinWords.isEmpty()) return profile(avatar).language
+        if (latinWords.isEmpty()) return FreeVoiceMatcher.profile(avatar).language
         if (latinWords.any { it in HINGLISH_HINTS }) return "hi"
         return "en"
     }
@@ -129,10 +129,10 @@ object FreeVoiceAssignmentPlanner {
         priority.forEach { avatar ->
             if (avatar in result) return@forEach
             val sample = if (profile(avatar).language == "hi") "नमस्ते" else "Hello"
-            val ranked = rank(usable, avatar, sample)
+            val ranked = FreeVoiceMatcher.rank(usable, avatar, sample)
             val unused = ranked.firstOrNull { it.name !in used }
             if (unused != null) {
-                add(avatar, unused.name, profile(avatar).pitch)
+                add(avatar, unused.name, FreeVoiceMatcher.profile(avatar).pitch)
                 return@forEach
             }
             val shared = ranked.firstOrNull { candidate ->
@@ -141,11 +141,10 @@ object FreeVoiceAssignmentPlanner {
             }
             if (shared != null) {
                 val existing = used[shared.name].orEmpty()
-                val pitch = sharedPitchSlots.minByOrNull { p ->
-                    if (existing.all { kotlin.math.abs(it.second - p) >= 0.25f }) kotlin.math.abs(p - profile(avatar).pitch)
-                    else Float.MAX_VALUE
-                } ?: Float.NaN
-                if (!pitch.isNaN()) add(avatar, shared.name, pitch)
+                val pitch = sharedPitchSlots
+                    .filter { p -> existing.all { kotlin.math.abs(it.second - p) >= 0.25f } }
+                    .minByOrNull { p -> kotlin.math.abs(p - FreeVoiceMatcher.profile(avatar).pitch) }
+                if (pitch != null) add(avatar, shared.name, pitch)
                 else result[avatar] = FreeVoiceAssignment(null, null, "No safe pitch slot for ${avatar.name}.")
             } else {
                 val clashing = ranked.firstOrNull()?.name
@@ -154,11 +153,11 @@ object FreeVoiceAssignmentPlanner {
             }
         }
 
-        val collisionNames = used.values.flatten().groupBy { it.first }.values
-        collisionNames.forEach { group ->
-            if (group.size > 1 && group.any { a -> group.any { b -> a.first != b.first && kotlin.math.abs(a.second - b.second) < 0.25f } }) {
-                val names = group.joinToString(", ") { it.first.name }
-                group.forEach { (avatar, _) ->
+        used.forEach { (_, group) ->
+            val clashing = group.filter { a -> group.any { b -> a.first != b.first && kotlin.math.abs(a.second - b.second) < 0.25f } }
+            if (clashing.isNotEmpty()) {
+                val names = clashing.map { it.first }.distinct().joinToString(", ") { it.name }
+                clashing.forEach { (avatar, _) ->
                     val current = result[avatar]!!
                     result[avatar] = current.copy(warning = "Voice collision: $names")
                 }
