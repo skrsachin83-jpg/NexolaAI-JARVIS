@@ -45,7 +45,7 @@ class HumanVoice(
     var onSpeakDone: ((Avatar) -> Unit)? = null
     var onSpeakError: ((Avatar, String) -> Unit)? = null
     var onCloudStatus: ((String) -> Unit)? = null
-    fun cloudVoiceStatus(): String = if (quotaGate.hasBlockHistory) LIMIT_STATUS else CLOUD_ON_STATUS
+    fun cloudVoiceStatus(): String = if (quotaGate.isBlockedNow()) LIMIT_STATUS else CLOUD_ON_STATUS
     private fun clockMillis(): Long = System.currentTimeMillis()
     private fun publishCloudStatus(status: String) { main.post { onCloudStatus?.invoke(status) } }
     private fun persistQuotaState() { voicePrefs.edit().putLong(QUOTA_BLOCKED_UNTIL_KEY, quotaGate.blockedUntilMillis).apply() }
@@ -265,7 +265,7 @@ class HumanVoice(
         private const val QUICK_CACHE_MAX_AGE_MS = 30L * 24L * 60L * 60L * 1000L
         private const val QUOTA_BLOCKED_UNTIL_KEY = "cloud_voice_blocked_until"
         private const val CLOUD_ON_STATUS = "Cloud voice ON"
-        private const val LIMIT_STATUS = "Limit reached - offline voice"
+        private const val LIMIT_STATUS = "Limit reached - free voice"
         private val QUOTA_ERROR_CODES = setOf("GEMINI_QUOTA", "TTS_DAILY_CAP")
         private val VOICE_ID_PATTERN = Regex("^voice_[A-Za-z0-9_-]{3,160}$")
     }
