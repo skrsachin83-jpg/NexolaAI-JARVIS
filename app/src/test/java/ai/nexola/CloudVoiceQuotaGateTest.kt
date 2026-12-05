@@ -33,14 +33,15 @@ class CloudVoiceQuotaGateTest {
         assertEquals(now + CloudVoiceQuotaGate.DEFAULT_BLOCK_DURATION_MS, gate.blockedUntilMillis)
         assertTrue(gate.shouldUseOffline())
     }
-    @Test fun transientProbeFailureAllowsLaterRetry() {
+    @Test fun transientProbeFailureStartsAnotherThirtyMinuteWindow() {
         var now = 10_000L
         val gate = CloudVoiceQuotaGate({ now })
         gate.onQuotaReached()
         now += CloudVoiceQuotaGate.DEFAULT_BLOCK_DURATION_MS
         assertFalse(gate.shouldUseOffline())
         gate.onCloudFailure()
-        assertFalse(gate.shouldUseOffline())
+        assertTrue(gate.shouldUseOffline())
+        assertEquals(now + CloudVoiceQuotaGate.DEFAULT_BLOCK_DURATION_MS, gate.blockedUntilMillis)
     }
     @Test fun fallbackCannotCrossAvatarLock() {
         assertTrue(AvatarVoiceRouting.canFallbackFor(Avatar.JARVIS, Avatar.JARVIS))
