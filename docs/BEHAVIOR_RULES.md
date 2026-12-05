@@ -96,15 +96,15 @@ Physical Samsung A71 validation: not performed by CI; complete this checklist on
 
 ## M. Gemini voice quota block and same-character offline fallback
 
-37. Persist the Cloud voice blocked-until timestamp on-device. Only HTTP 429 responses with code `GEMINI_QUOTA` or `TTS_DAILY_CAP` start a 30-minute block. During the block, every avatar skips the cloud request and uses only its own saved Offline Avatar Voice Studio voice, including that profile's saved pitch and rate.
-38. The first reply after the block expires is the single cloud probe. A successful cloud audio response clears the block; either quota code on HTTP 429 starts a fresh 30-minute block. Other errors do not authorize voice substitution: the existing same-avatar offline voice may be used, otherwise remain silent and show the visible error.
-39. If the active character has no saved offline voice, show the existing rate-limited visible error and direct the user to Tools → Offline Voice Studio. Never auto-select, auto-save or auto-enable an offline voice. Never use another character's voice or the phone default. DEVICE continues to map to NEXULA.
+37. Persist the Cloud voice blocked-until timestamp on-device. Only HTTP 429 responses with code `GEMINI_QUOTA` or `TTS_DAILY_CAP` start a 30-minute block. During the block, every avatar skips the cloud request and uses only its own offline voice assignment (a hand-saved Offline Voice Studio voice takes priority; otherwise use its deterministic persisted auto-assignment), including that profile's pitch and rate.
+38. The first reply after the block expires is the single cloud probe. A successful cloud audio response clears the block; either quota code on HTTP 429 starts a fresh 30-minute block. In Auto, network, API errors and timeouts also fall back to the same avatar's offline voice. In Voice Studio Only, every cloud failure shows an error and never falls back.
+39. Use the hand-saved voice when one exists; otherwise use the deterministic, persisted best-ranked unused local voice. Never overwrite a hand-saved voice or automatically enable Manual Offline Override. If no usable offline voice can be assigned, remain silent and show the visible error. Never use another character's voice or the phone default. DEVICE continues to map to NEXULA.
 40. Quick wake, switch and boot-line cache entries include the exact Voice Studio voice ID, expire after 30 days, and each configured wake line is prefetched once (a fresh cache entry prevents repeat prefetch on later launches). App launch must make no cloud TTS request while the quota gate is blocked, global Free TTS Only is selected, or that avatar's Manual Offline Override is ON. The Worker caps outbound Gemini TTS calls by IST calendar day using `TTS_DAILY_LIMIT` (default 100); rejected preflight requests do not consume the cap.
 41. Live Voice displays exactly one cloud/free status line: `Cloud voice ON`, `Limit reached - free voice`, or `Free voice only`.
 
 ## N. Samsung Galaxy A71 manual acceptance checklist — quota fallback
-- [ ] On a test Worker deployment only, set `TTS_DAILY_LIMIT=1`; verify first Gemini TTS call is admitted and the next receives HTTP 429 with `TTS_DAILY_CAP`.
-- [ ] Confirm each configured character switches immediately to its own saved offline voice while the 30-minute block is active.
+- [ ] On a test Worker deployment only, set `TTS_DAILY_LIMIT=1`; verify first Gemini TTS call is admitted and the next receives HTTP 429 with `TTS_DAILY_CAP`; only calls receiving a Gemini response count.
+- [ ] Confirm each configured character switches immediately to its own offline voice assignment while the 30-minute block is active.
 - [ ] Confirm saved pitch and rate are applied independently for Jarvis, Ultron, Friday, Riya and Nexula.
 - [ ] Confirm no other character's voice and no phone-default voice is ever heard.
 - [ ] Confirm a character without a saved offline voice remains silent and displays the Tools → Offline Voice Studio setup instruction.
