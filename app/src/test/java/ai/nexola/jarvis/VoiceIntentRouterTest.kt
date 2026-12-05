@@ -29,12 +29,14 @@ class VoiceIntentRouterTest {
     }
 
     @Test fun eachMainCharacterHasDistinctPersonalityAndVoiceProfile() {
-        assertTrue(Avatar.JARVIS.personalityPrompt.contains("butler") || Avatar.JARVIS.personalityPrompt.contains("JARVIS"))
-        assertTrue(Avatar.ULTRON.personalityPrompt.contains("savage sarcasm"))
-        assertTrue(Avatar.ULTRON.personalityPrompt.contains("dark devil attitude"))
-        assertTrue(Avatar.ULTRON.address != "इंसान")
-        assertTrue(Avatar.ULTRON.wakeLines.first().contains("बोलिए"))
-        assertEquals("सर", Avatar.ULTRON.address)
+        assertTrue(Avatar.JARVIS.personalityPrompt.contains("British butler"))
+        assertTrue(Avatar.JARVIS.personalityPrompt.contains("quietly loyal"))
+        assertTrue(Avatar.FRIDAY.personalityPrompt.contains("lightly sassy"))
+        assertTrue(Avatar.FRIDAY.personalityPrompt.contains("playful energy"))
+        assertTrue(Avatar.ULTRON.personalityPrompt.contains("philosophically sarcastic"))
+        assertTrue(Avatar.ULTRON.personalityPrompt.contains("playful and non-threatening"))
+        assertEquals("इंसान", Avatar.ULTRON.address)
+        assertTrue(Avatar.ULTRON.wakeLines.first().contains("इंसान"))
         assertTrue(Avatar.ULTRON.speechPitch > 0.7f)
         assertTrue(Avatar.ULTRON.speechRate >= 0.85f)
         assertTrue(Avatar.FRIDAY.personalityPrompt.contains("playful"))
