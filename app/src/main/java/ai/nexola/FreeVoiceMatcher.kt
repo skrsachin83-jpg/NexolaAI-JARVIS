@@ -128,7 +128,7 @@ object FreeVoiceAssignmentPlanner {
 
         priority.forEach { avatar ->
             if (avatar in result) return@forEach
-            val sample = if (profile(avatar).language == "hi") "नमस्ते" else "Hello"
+            val sample = if (FreeVoiceMatcher.profile(avatar).language == "hi") "नमस्ते" else "Hello"
             val ranked = FreeVoiceMatcher.rank(usable, avatar, sample)
             val unused = ranked.firstOrNull { it.name !in used }
             if (unused != null) {
