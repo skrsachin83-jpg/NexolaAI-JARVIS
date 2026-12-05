@@ -247,13 +247,21 @@ class MainActivity : Activity() {
     private fun prefetchQuickLines() {
         val voice = humanVoice ?: return
         if (currentVoiceEngineMode() == VoiceEngineMode.FREE_TTS_ONLY) return
-        listOf(ai.nexola.jarvis.Avatar.NEXULA, selectedAvatar()).distinct().forEach { avatar ->
+        listOf(
+            ai.nexola.jarvis.Avatar.JARVIS,
+            ai.nexola.jarvis.Avatar.ULTRON,
+            ai.nexola.jarvis.Avatar.FRIDAY,
+            ai.nexola.jarvis.Avatar.RIYA,
+            ai.nexola.jarvis.Avatar.NEXULA
+        ).forEach { avatar ->
             val voiceAvatar = voiceAvatarFor(avatar)
             if (prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)) return@forEach
             if (avatar == ai.nexola.jarvis.Avatar.NEXULA) {
                 voice.prefetchQuick(smartCore.cleanForSpeech("Welcome Sir, Nexula is online."), voiceAvatar)
             }
-            (avatar.wakeLines + avatar.bootLine).distinct().forEach { line -> voice.prefetchQuick(smartCore.cleanForSpeech(line), voiceAvatar) }
+            (avatar.wakeLines + avatar.bootLine).distinct().forEach { line ->
+                voice.prefetchQuick(smartCore.cleanForSpeech(line), voiceAvatar)
+            }
             voice.prefetchQuick(smartCore.cleanForSpeech(switchLine(avatar)), voiceAvatar)
         }
     }
@@ -1925,7 +1933,7 @@ speechRecognizerActive = false
                 ai.nexola.jarvis.Avatar.FRIDAY -> "FRIDAY — खुशमिज़ाज, तेज़, नारंगी"
                 ai.nexola.jarvis.Avatar.ULTRON -> "ULTRON — गंभीर, व्यंग्यात्मक, लाल"
                 ai.nexola.jarvis.Avatar.DEVICE -> "DEVICE — फोन की आदतों के अनुसार सीखने वाला"
-                ai.nexola.jarvis.Avatar.RIYA -> "RIYA — warm, affectionate companion"
+                ai.nexola.jarvis.Avatar.RIYA -> "RIYA — स्नेही, गर्मजोशी वाला साथी"
             }
         }.toTypedArray()
         val current = avatars.indexOf(selectedAvatar()).coerceAtLeast(0)
