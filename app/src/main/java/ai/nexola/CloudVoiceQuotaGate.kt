@@ -3,12 +3,21 @@ package ai.nexola
 internal class CloudVoiceQuotaGate(
     private val clockMillis: () -> Long,
     initialBlockedUntilMillis: Long = 0L,
-    private val blockDurationMillis: Long = DEFAULT_BLOCK_DURATION_MS
+    private val blockDurationMillis: Long = DEFAULT_BLOCK_DURATION_MS,
+    initialProbeInFlight: Boolean = false
 ) {
     @Volatile var blockedUntilMillis: Long = initialBlockedUntilMillis
         private set
-    private var probeInFlight = false
+    private var probeInFlight = initialProbeInFlight
     val hasBlockHistory: Boolean get() = blockedUntilMillis > 0L
+    val isProbeInFlight: Boolean get() = probeInFlight
+
+    @Synchronized fun recoverInterruptedProbe() {
+        if (probeInFlight) {
+            blockedUntilMillis = clockMillis() + blockDurationMillis
+            probeInFlight = false
+        }
+    }
 
     @Synchronized fun shouldUseOffline(): Boolean {
         if (blockedUntilMillis <= 0L) return false
