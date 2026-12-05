@@ -70,7 +70,7 @@ Apply this exact order for every spoken response:
 
 ## Acceptance checks
 1. Trigger each of the five personas repeatedly and verify the same fixed provider voice is requested every time.
-2. Force a Worker/TTS failure and verify that no alternate/local voice plays.
+2. In `Voice Studio Only`, force a Worker/TTS failure and verify that no Free TTS plays; in `Auto`, verify only that same avatar's offline voice is used.
 3. Trigger each persona while the app is backgrounded and verify its own avatar and color appear.
 4. Verify ULTRON is red, FRIDAY ice-cyan, JARVIS cyan, NEXULA blue and RIYA rose-pink.
 5. Verify the character exits within the specified interval after each completed response, including during a continuous listening session.
