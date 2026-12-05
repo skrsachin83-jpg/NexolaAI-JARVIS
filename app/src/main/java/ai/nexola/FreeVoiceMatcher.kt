@@ -86,3 +86,84 @@ object FreeVoiceMatcher {
     private val FEMALE_HINT = Regex("(?:^|[^a-z])(?:female|woman|feminine)(?:$|[^a-z])")
     private val MALE_HINT = Regex("(?:^|[^a-z])(?:male|man|masculine)(?:$|[^a-z])")
 }
+
+data class FreeVoiceAssignment(
+    val voiceName: String?,
+    val pitch: Float?,
+    val warning: String? = null
+)
+
+object FreeVoiceAssignmentPlanner {
+    val priority = listOf(Avatar.JARVIS, Avatar.ULTRON, Avatar.FRIDAY, Avatar.RIYA, Avatar.NEXULA)
+    private val sharedPitchSlots = listOf(0.60f, 0.85f, 1.10f, 1.35f)
+
+    fun assign(
+        candidates: List<FreeVoiceCandidate>,
+        manual: Map<Avatar, Pair<String, Float>> = emptyMap(),
+        persisted: Map<Avatar, Pair<String, Float>> = emptyMap()
+    ): Map<Avatar, FreeVoiceAssignment> {
+        val usable = candidates.filterNot { it.requiresNetwork }.distinctBy { it.name }
+        val result = linkedMapOf<Avatar, FreeVoiceAssignment>()
+        val used = linkedMapOf<String, MutableList<Pair<Avatar, Float>>>()
+
+        fun add(avatar: Avatar, name: String, pitch: Float, warning: String? = null) {
+            result[avatar] = FreeVoiceAssignment(name, pitch.coerceIn(0.60f, 1.40f), warning)
+            used.getOrPut(name) { mutableListOf() }.add(avatar to pitch.coerceIn(0.60f, 1.40f))
+        }
+
+        // Hand-saved voices always win and reserve their exact voice/pitch first.
+        priority.forEach { avatar ->
+            manual[avatar]?.let { (name, pitch) ->
+                if (usable.any { it.name == name }) add(avatar, name, pitch)
+                else result[avatar] = FreeVoiceAssignment(null, null, "Saved manual voice for ${avatar.name} is unavailable.")
+            }
+        }
+        // Keep existing automatic assignments stable across launches.
+        priority.forEach { avatar ->
+            if (avatar !in result) {
+                val saved = persisted[avatar]
+                if (saved != null && usable.any { it.name == saved.first }) add(avatar, saved.first, saved.second)
+            }
+        }
+
+        priority.forEach { avatar ->
+            if (avatar in result) return@forEach
+            val sample = if (profile(avatar).language == "hi") "नमस्ते" else "Hello"
+            val ranked = rank(usable, avatar, sample)
+            val unused = ranked.firstOrNull { it.name !in used }
+            if (unused != null) {
+                add(avatar, unused.name, profile(avatar).pitch)
+                return@forEach
+            }
+            val shared = ranked.firstOrNull { candidate ->
+                val existing = used[candidate.name].orEmpty()
+                sharedPitchSlots.any { pitch -> existing.all { kotlin.math.abs(it.second - pitch) >= 0.25f } }
+            }
+            if (shared != null) {
+                val existing = used[shared.name].orEmpty()
+                val pitch = sharedPitchSlots.minByOrNull { p ->
+                    if (existing.all { kotlin.math.abs(it.second - p) >= 0.25f }) kotlin.math.abs(p - profile(avatar).pitch)
+                    else Float.MAX_VALUE
+                } ?: Float.NaN
+                if (!pitch.isNaN()) add(avatar, shared.name, pitch)
+                else result[avatar] = FreeVoiceAssignment(null, null, "No safe pitch slot for ${avatar.name}.")
+            } else {
+                val clashing = ranked.firstOrNull()?.name
+                val names = (used[clashing].orEmpty().map { it.first } + avatar).distinct().joinToString(", ") { it.name }
+                result[avatar] = FreeVoiceAssignment(null, null, "Voice collision: $names")
+            }
+        }
+
+        val collisionNames = used.values.flatten().groupBy { it.first }.values
+        collisionNames.forEach { group ->
+            if (group.size > 1 && group.any { a -> group.any { b -> a.first != b.first && kotlin.math.abs(a.second - b.second) < 0.25f } }) {
+                val names = group.joinToString(", ") { it.first.name }
+                group.forEach { (avatar, _) ->
+                    val current = result[avatar]!!
+                    result[avatar] = current.copy(warning = "Voice collision: $names")
+                }
+            }
+        }
+        return result
+    }
+}
