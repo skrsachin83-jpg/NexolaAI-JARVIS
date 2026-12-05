@@ -28,9 +28,15 @@ class HumanVoice(
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var requestId = 0
     @Volatile private var lastFailure = "TTS request failed without a provider response."
-    @Volatile private var quotaBlockedUntil = 0L
+    private val quotaGate = CloudVoiceQuotaGate(
+        { clockMillis() },
+        voicePrefs.getLong(QUOTA_BLOCKED_UNTIL_KEY, 0L),
+        initialProbeInFlight = voicePrefs.getBoolean(QUOTA_PROBE_IN_FLIGHT_KEY, false)
+    )
 
     init {
+        quotaGate.recoverInterruptedProbe()
+        persistQuotaState()
         val now = System.currentTimeMillis()
         appCtx.cacheDir.listFiles()?.forEach { file ->
             val name = file.name
@@ -44,6 +50,20 @@ class HumanVoice(
     var onSpeakStart: ((Avatar) -> Unit)? = null
     var onSpeakDone: ((Avatar) -> Unit)? = null
     var onSpeakError: ((Avatar, String) -> Unit)? = null
+    var onCloudStatus: ((String) -> Unit)? = null
+    fun cloudVoiceStatus(): String = if (quotaGate.isBlockedNow()) LIMIT_STATUS else CLOUD_ON_STATUS
+    private fun clockMillis(): Long = System.currentTimeMillis()
+    private fun publishCloudStatus(status: String) { main.post { onCloudStatus?.invoke(status) } }
+    private fun persistQuotaState() {
+        voicePrefs.edit()
+            .putLong(QUOTA_BLOCKED_UNTIL_KEY, quotaGate.blockedUntilMillis)
+            .putBoolean(QUOTA_PROBE_IN_FLIGHT_KEY, quotaGate.isProbeInFlight)
+            .apply()
+    }
+    private fun onCloudFailureAndPersist() {
+        quotaGate.onCloudFailure()
+        persistQuotaState()
+    }
 
     /**
      * Strict voice lock: every spoken line must come from the Worker profile
@@ -54,15 +74,18 @@ class HumanVoice(
         if (text.isBlank()) return
         stop()
         val id = ++requestId
+        if (quotaGate.shouldUseOffline()) {
+            lastFailure = "Gemini voice limit reached; using this character's saved offline voice."
+            publishCloudStatus(LIMIT_STATUS)
+            main.post { if (id == requestId) onSpeakError?.invoke(avatar, lastFailure) }
+            return
+        }
+        if (quotaGate.isProbeInFlight) persistQuotaState()
         io.execute {
             val file = fetchWav(text, avatar, requestToken = id)
             main.post {
-                if (id != requestId) {
-                    file?.delete()
-                    return@post
-                }
-                if (file != null) play(file, text, avatar)
-                else onSpeakError?.invoke(avatar, lastFailure)
+                if (id != requestId) { file?.delete(); return@post }
+                if (file != null) play(file, text, avatar) else onSpeakError?.invoke(avatar, lastFailure)
             }
         }
     }
@@ -70,6 +93,7 @@ class HumanVoice(
     fun speakQuick(text: String, avatar: Avatar) {
         if (text.isBlank()) return
         stop()
+        if (quotaGate.hasBlockHistory) { speak(text, avatar); return }
         val voiceId = latestVoiceId(avatar)
         val cached = voiceId?.let { quickFile(text, avatar, it) }
         if (cached != null && isFreshQuickFile(cached)) {
@@ -82,11 +106,11 @@ class HumanVoice(
     }
 
     fun prefetchQuick(text: String, avatar: Avatar) {
-        if (text.isBlank() || System.currentTimeMillis() < quotaBlockedUntil) return
+        if (text.isBlank() || quotaGate.hasBlockHistory) return
         val cached = latestVoiceId(avatar)?.let { quickFile(text, avatar, it) }
         if (cached != null && isFreshQuickFile(cached)) return
         warmIo.execute {
-            if (System.currentTimeMillis() >= quotaBlockedUntil) {
+            if (!quotaGate.hasBlockHistory) {
                 val latest = latestVoiceId(avatar)?.let { quickFile(text, avatar, it) }
                 if (latest == null || !isFreshQuickFile(latest)) fetchWav(text, avatar, quickCache = true)
             }
@@ -126,8 +150,8 @@ class HumanVoice(
         return try {
             connection = (URL(workerUrl.trimEnd('/') + "/tts-human/" + avatar.name.lowercase()).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 10000
-                readTimeout = 65000
+                connectTimeout = 8000
+                readTimeout = 20000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
             }
@@ -135,6 +159,7 @@ class HumanVoice(
             if (requestToken != null && requestToken != requestId) {
                 connection.disconnect()
                 if (activeConnection === connection) activeConnection = null
+                onCloudFailureAndPersist()
                 return null
             }
             val payload = JSONObject()
@@ -146,17 +171,17 @@ class HumanVoice(
             val status = connection.responseCode
             if (status != HttpURLConnection.HTTP_OK) {
                 val body = try { (connection.errorStream ?: connection.inputStream).bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
-                if (status == 429) {
-                    val detail = try {
-                        val json = JSONObject(body)
-                        json.optString("detail").ifBlank { json.optString("error") }.ifBlank { "Gemini voice quota reached" }
-                    } catch (_: Exception) { body.take(320).ifBlank { "Gemini voice quota reached" } }
-                    quotaBlockedUntil = System.currentTimeMillis() + QUOTA_PREFETCH_COOLDOWN_MS
-                    lastFailure = "Gemini voice quota पूरी है (HTTP 429): ${detail}. करीब 13:30 IST पर reset होगी।"
+                val responseJson = try { JSONObject(body) } catch (_: Exception) { null }
+                val code = responseJson?.optString("code").orEmpty()
+                if (status == 429 && isQuotaErrorCode(code)) {
+                    val detail = responseJson?.optString("error")?.ifBlank { "Gemini voice quota reached" }
+                        ?: body.take(320).ifBlank { "Gemini voice quota reached" }
+                    quotaGate.onQuotaReached(); persistQuotaState(); publishCloudStatus(LIMIT_STATUS)
+                    lastFailure = "Gemini voice limit reached (HTTP 429): $detail"
                 } else {
-                    val json = try { JSONObject(body) } catch (_: Exception) { null }
-                    val reason = json?.optString("detail")?.takeIf { it.isNotBlank() }
-                        ?: json?.optString("error")?.takeIf { it.isNotBlank() }
+                    onCloudFailureAndPersist()
+                    val reason = responseJson?.optString("detail")?.takeIf { it.isNotBlank() }
+                        ?: responseJson?.optString("error")?.takeIf { it.isNotBlank() }
                         ?: body.take(320)
                     lastFailure = "TTS provider HTTP " + status + if (reason.isBlank()) "" else ": " + reason
                 }
@@ -169,6 +194,7 @@ class HumanVoice(
             }
             val contentType = connection.contentType ?: ""
             if (!contentType.contains("audio", ignoreCase = true)) {
+                onCloudFailureAndPersist()
                 val detail = try { connection.inputStream.bufferedReader().use { it.readText() } } catch (_: Exception) { "" }
                 lastFailure = "TTS returned non-audio response (" + contentType + ")" + if (detail.isBlank()) "" else ": " + detail.take(240)
                 return null
@@ -181,6 +207,7 @@ class HumanVoice(
                 else -> null
             }
             if (quickCache && finalDest == null) {
+                onCloudFailureAndPersist()
                 lastFailure = "Quick voice cache requires the X-NexolaAI-Voice response header."
                 return null
             }
@@ -189,11 +216,16 @@ class HumanVoice(
             connection.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
             if (file.length() < 1000L) {
                 file.delete()
+                onCloudFailureAndPersist()
                 null
             } else if (finalDest != null) {
-                if (file.renameTo(finalDest)) finalDest else { file.delete(); null }
-            } else file
+                if (file.renameTo(finalDest)) finalDest else { file.delete(); onCloudFailureAndPersist(); null }
+            } else {
+                quotaGate.onCloudSuccess(); persistQuotaState(); publishCloudStatus(CLOUD_ON_STATUS)
+                file
+            }
         } catch (e: Exception) {
+            onCloudFailureAndPersist()
             lastFailure = ("TTS network/read error: " + (e.message ?: e.javaClass.simpleName)).take(360)
             null
         } finally {
@@ -246,8 +278,12 @@ class HumanVoice(
     }
 
     companion object {
-        private const val QUICK_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
-        private const val QUOTA_PREFETCH_COOLDOWN_MS = 10L * 60L * 1000L
+        private const val QUICK_CACHE_MAX_AGE_MS = 30L * 24L * 60L * 60L * 1000L
+        private const val QUOTA_BLOCKED_UNTIL_KEY = "cloud_voice_blocked_until"
+        private const val QUOTA_PROBE_IN_FLIGHT_KEY = "cloud_voice_probe_in_flight"
+        private const val CLOUD_ON_STATUS = "Cloud voice ON"
+        private const val LIMIT_STATUS = "Limit reached - free voice"
+        internal fun isQuotaErrorCode(code: String): Boolean = code == "GEMINI_QUOTA" || code == "TTS_DAILY_CAP"
         private val VOICE_ID_PATTERN = Regex("^voice_[A-Za-z0-9_-]{3,160}$")
     }
 }

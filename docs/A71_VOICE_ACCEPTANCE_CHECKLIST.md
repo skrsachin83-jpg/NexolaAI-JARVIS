@@ -1,0 +1,14 @@
+# Samsung Galaxy A71 — Voice Acceptance Checklist
+- [ ] Auto: normal reply uses that avatar's Voice Studio voice; force quota/daily-cap, network, API and timeout failures to verify same-avatar offline fallback.
+- [ ] Voice Studio Only: force cloud failure; visible error, no Free TTS.
+- [ ] Free TTS Only: confirm zero cloud TTS requests, including launch prefetch.
+- [ ] Manual Offline Override ON: own saved offline voice, zero cloud requests; OFF restores Auto.
+- [ ] Hand-saved offline voice beats auto-matched voice.
+- [ ] Listen to all five characters; confirm distinct voices and no pitch collision.
+- [ ] With too few voices, confirm warning card names every clashing character.
+- [ ] DEVICE always maps to NEXULA.
+- [ ] Network-required voices are excluded; no usable voice means silence plus visible error.
+- [ ] Trigger quota; after 30 minutes confirm exactly one probe, including after restarting during a probe.
+- [ ] Live Voice shows only: Cloud voice ON / Limit reached - free voice / Free voice only.
+- [ ] Confirm wake, stop/interruption, continuous listening and background/foreground behavior remain unchanged.
+- [ ] Confirm wake/switch/boot cache is voice-ID-specific, lasts 30 days and is not refetched on every launch.

@@ -23,6 +23,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
     private lateinit var rate: SeekBar
     private lateinit var save: Button
     private lateinit var offlineSwitch: Switch
+    private lateinit var bodyContainer: LinearLayout
     private val avatars = listOf("JARVIS", "ULTRON", "FRIDAY", "RIYA", "NEXULA")
     private var currentAvatar = "JARVIS"
     private var voices: List<Voice> = emptyList()
@@ -44,6 +45,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         }
         ready = true
         loadAvatar(currentAvatar)
+        showVoiceCollisionCard()
     }
 
     private fun buildUi() {
@@ -53,11 +55,13 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             setBackgroundColor(0xFF0B0B10.toInt())
         }
         val scroll = ScrollView(this)
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        bodyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val body = bodyContainer
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("OFFLINE VOICE STUDIO", 22f, 0xFFFFD36A.toInt(), true))
         body.addView(label("हर किरदार के लिए अलग offline आवाज़ चुनें। आवाज़ का gender अपने-आप detect नहीं किया जाता।", 13f))
+        showMissingVoiceCard(body)
         body.addView(label("किरदार चुनें", 14f, 0xFFFFD36A.toInt(), true))
         avatarPicker = Spinner(this)
         avatarPicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, avatars)
@@ -72,7 +76,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         body.addView(label("Pitch", 13f, 0xFFFFD36A.toInt(), true))
         pitchValue = label("1.00", 12f)
         body.addView(pitchValue)
-        pitch = SeekBar(this).apply { max = 200; progress = 100 }
+        pitch = SeekBar(this).apply { max = 140; progress = 100 }
         body.addView(pitch)
         body.addView(label("Rate", 13f, 0xFFFFD36A.toInt(), true))
         rateValue = label("1.00", 12f)
@@ -82,12 +86,12 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         save = button("ये रखो")
         body.addView(save)
         offlineSwitch = Switch(this).apply {
-            text = "इस किरदार के लिए Offline mode चालू करें"
+            text = "Manual Offline Override: हमेशा Offline आवाज़ इस्तेमाल करें"
             setTextColor(0xFFFFFFFF.toInt())
             isEnabled = true
         }
         body.addView(offlineSwitch)
-        body.addView(label("Offline mode तभी चालू होगा जब इस avatar की चुनी हुई आवाज़ सेव हो।", 11f))
+        body.addView(label("OFF = Auto: पहले Voice Studio, असफल होने पर सेव की हुई Offline आवाज़। ON = Manual Offline Override: इस किरदार के लिए हमेशा Offline आवाज़।", 11f))
         setContentView(root)
 
         avatarPicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -114,6 +118,53 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
                 }
             }
         }
+    }
+
+    private fun showMissingVoiceCard(body: LinearLayout) {
+        if (prefs.getBoolean("offline_voice_missing_card_dismissed", false)) return
+        val missing = avatars.filterNot { hasSavedProfile(it) }
+        if (missing.isEmpty()) return
+        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); setBackgroundColor(0xFF20202A.toInt()) }
+        card.addView(label("OFFLINE VOICE SETUP NEEDED", 13f, 0xFFFFD36A.toInt(), true))
+        card.addView(label("इन characters की offline आवाज़ अभी सेव नहीं है: ${missing.joinToString(", ")}", 12f))
+        card.addView(label("यह सिर्फ जानकारी है। कोई आवाज़ अपने-आप सेट या चालू नहीं होगी।", 11f))
+        val dismiss = button("समझ गया"); card.addView(dismiss); body.addView(card, 2)
+        dismiss.setOnClickListener { prefs.edit().putBoolean("offline_voice_missing_card_dismissed", true).apply(); body.removeView(card) }
+    }
+
+    private fun showVoiceCollisionCard() {
+        if (!::bodyContainer.isInitialized || !::engine.isInitialized) return
+        val candidates = engine.voices.orEmpty().map { voice ->
+            FreeVoiceCandidate(
+                name = voice.name,
+                localeTag = voice.locale.toLanguageTag(),
+                features = voice.features.orEmpty(),
+                quality = voice.quality,
+                requiresNetwork = voice.isNetworkConnectionRequired
+            )
+        }
+        val manual = FreeVoiceAssignmentPlanner.priority.mapNotNull { avatar ->
+            val name = prefs.getString("offline_voice_voice_name_${avatar.name}", null)
+            if (prefs.getBoolean("offline_voice_is_set_${avatar.name}", false) && !name.isNullOrBlank()) {
+                avatar to (name to prefs.getFloat("offline_voice_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar).pitch))
+            } else null
+        }.toMap()
+        val persisted = FreeVoiceAssignmentPlanner.priority.mapNotNull { avatar ->
+            val name = prefs.getString("offline_voice_auto_voice_name_${avatar.name}", null)
+            if (!name.isNullOrBlank()) avatar to (name to prefs.getFloat("offline_voice_auto_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar).pitch))
+            else null
+        }.toMap()
+        val warnings = FreeVoiceAssignmentPlanner.assign(candidates, manual, persisted)
+            .values.mapNotNull { it.warning }.distinct()
+        if (warnings.isEmpty()) return
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(0xFF3A2525.toInt())
+        }
+        card.addView(label("OFFLINE VOICE COLLISION WARNING", 13f, 0xFFFFD36A.toInt(), true))
+        card.addView(label(warnings.joinToString("\n"), 12f))
+        bodyContainer.addView(card, 2)
     }
 
     private fun loadAvatar(avatar: String) {
@@ -144,7 +195,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         val pitchStart = if (saved) prefs.getFloat(key("pitch"), spec.pitch) else spec.pitch
         val rateStart = if (saved) prefs.getFloat(key("rate"), spec.rate) else spec.rate
         updating = true
-        pitch.progress = (pitchStart * 100).toInt().coerceIn(25, 200)
+        pitch.progress = (pitchStart * 100).toInt().coerceIn(60, 140)
         rate.progress = (rateStart * 100).toInt().coerceIn(25, 200)
         offlineSwitch.isChecked = saved && prefs.getBoolean(key("offline_enabled"), false)
         offlineSwitch.isEnabled = true
@@ -189,7 +240,8 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         val newRate = rate.progress / 100f
         for (other in avatars.filter { it != currentAvatar }) {
             val otherName = prefs.getString("offline_voice_voice_name_${other}", null)
-            val otherPitch = prefs.getFloat("offline_voice_pitch_${other}", Float.NaN)
+                ?: prefs.getString("offline_voice_auto_voice_name_${other}", null)
+            val otherPitch = prefs.getFloat("offline_voice_pitch_${other}", prefs.getFloat("offline_voice_auto_pitch_${other}", Float.NaN))
             if (otherName == selected.name && (otherPitch.isNaN() || kotlin.math.abs(newPitch - otherPitch) < 0.25f)) {
                 toast("ये आवाज़ किसी दूसरे किरदार जैसी है")
                 return
@@ -210,7 +262,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private fun hasSavedProfile(avatar: String): Boolean =
         prefs.getBoolean("offline_voice_is_set_${avatar}", false) &&
-            !prefs.getString("offline_voice_name_${avatar}", null).isNullOrBlank()
+            !prefs.getString("offline_voice_voice_name_${avatar}", null).isNullOrBlank()
 
     private fun key(field: String) = "offline_voice_${field}_${currentAvatar}"
     private fun updateVoiceLabel() {
@@ -222,11 +274,11 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private fun sliderListener(onValue: (Float) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-            if (progress < 25) {
-                seekBar?.progress = 25
-                onValue(0.25f)
+            if (progress < 60) {
+                seekBar?.progress = 60
+                onValue(0.60f)
             } else {
-                onValue(progress.coerceAtMost(200) / 100f)
+                onValue(progress.coerceAtMost(140) / 100f)
             }
         }
         override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
@@ -235,11 +287,11 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private data class VoiceSpec(val language: String, val pitch: Float, val rate: Float, val target: String)
     private fun specFor(avatar: String) = when (avatar) {
-        "JARVIS" -> VoiceSpec("en", 0.8f, 0.92f, "Deep male-style • British English")
-        "ULTRON" -> VoiceSpec("en", 0.6f, 0.85f, "Very deep male-style • English")
-        "FRIDAY" -> VoiceSpec("en", 1.0f, 1.0f, "Female-style • en-IE first, then en-GB / en-IN")
-        "RIYA" -> VoiceSpec("hi", 1.1f, 0.95f, "Female-style • Hindi")
-        else -> VoiceSpec("hi", 0.95f, 1.0f, "Male-style • Hindi / Hinglish")
+        "NEXULA" -> VoiceSpec("hi", 1.12f, 1.0f, "Female • साफ, शांत, professional Hindi/English")
+        "RIYA" -> VoiceSpec("hi", 1.22f, 0.98f, "Female • कोमल, स्नेहपूर्ण Hindi")
+        "JARVIS" -> VoiceSpec("en", 0.88f, 0.92f, "Male • शांत, analytical British/Indian English")
+        "FRIDAY" -> VoiceSpec("en", 1.15f, 1.12f, "Female • तेज़, चुस्त English/Hinglish")
+        else -> VoiceSpec("en", 0.72f, 0.85f, "Male • गंभीर, तीक्ष्ण English/Hindi")
     }
     private fun displayName(avatar: String) = avatar.lowercase().replaceFirstChar { it.uppercase() }
     private fun label(text: String, size: Float, color: Int = 0xFFD5D5DD.toInt(), bold: Boolean = false) =
