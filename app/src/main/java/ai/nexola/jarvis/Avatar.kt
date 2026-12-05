@@ -76,7 +76,7 @@ enum class Avatar(
         spiky = false,
         address = "बॉस",
         bootLine = "मैं Friday हूँ, बॉस। आपकी मदद के लिए तैयार हूँ!",
-        wakeLines = listOf("जी Sir, बोलिए।", "जी Sir, मैं सुन रही हूँ।", "बोलिए Sir, आपकी बात सुन रही हूँ।"),
+        wakeLines = listOf("हाँ बॉस, बोलो!", "जी बॉस, सुन रही हूँ।", "बताओ बॉस, क्या करना है?"),
         triggers = listOf("friday", "फ्राइडे"),
         personalityPrompt =
             "You are Friday — the more modern, energetic successor to Jarvis. Warm, upbeat, quick, and lightly sassy. " +
