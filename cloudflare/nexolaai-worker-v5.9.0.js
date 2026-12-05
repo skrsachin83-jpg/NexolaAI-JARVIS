@@ -539,7 +539,12 @@ async function reserveTtsDailyGeminiCall(env) {
     "INSERT INTO tts_daily_usage (day, n) VALUES (?, 1) " +
     "ON CONFLICT(day) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n"
   ).bind(istDay, limit).first();
-  return !!row;
+  return row ? istDay : null;
+}
+
+async function releaseTtsDailyGeminiCall(env, istDay) {
+  await env.DB.prepare("UPDATE tts_daily_usage SET n = CASE WHEN n > 0 THEN n - 1 ELSE 0 END WHERE day = ?")
+    .bind(istDay).run();
 }
 
 /* ---------------- POST /tts-human — Gemini natural voice ---------------- */
@@ -722,6 +727,8 @@ async function geminiSpeak(env, voice, style, text) {
         signal: AbortSignal.timeout(60000)
       });
     } catch (e) {
+      // A rejected fetch produced no Gemini response, so refund its reservation.
+      try { await releaseTtsDailyGeminiCall(env, admitted); } catch {}
       return { ok: false, status: 502, error: "Gemini TTS connection failed", detail: scrub(e?.message) };
     }
 
