@@ -16,9 +16,10 @@ These rules are compatibility constraints. Implementations must preserve existin
 - A response's language may change; its persona voice identity must not.
 
 ## 2. Explicit voice-engine modes
-- Default mode is `Auto`: request the selected persona's saved Voice Studio voice first, then use Free device TTS only if that request fails, times out, reaches quota, or is unavailable.
-- `Voice Studio Only` is fail-closed: never initialize or play device TTS after a Voice Studio error.
-- `Free TTS Only` bypasses the cloud route and uses the same persona's locally matched voice.
+- The default global mode is `Auto`; the precedence and per-avatar Manual Offline Override are defined in rule 7 below.
+- `Voice Studio Only` is fail-closed: never play Free TTS after a cloud failure.
+- `Free TTS Only` bypasses cloud TTS completely.
+- Per-avatar `Manual Offline Override` ON bypasses cloud TTS for that avatar only.
 - A fallback must retain the same persona. Never substitute another avatar's voice or identity.
 - Unknown persona IDs must still be rejected by the Worker.
 
@@ -47,10 +48,19 @@ These rules are compatibility constraints. Implementations must preserve existin
 - In continuous voice sessions, the character stays hidden while waiting for the next user utterance and reappears when the next persona response actually starts.
 - A new speaking event cancels any pending exit for the previous event.
 
-## 7. Stable profile/cache behavior
-- Cache entries must be namespaced by persona and voice-profile version so old or mismatched audio cannot be reused.
-- A cache miss must request the same locked Worker profile; it must not trigger local/default speech.
-- Language selection, app restart, foreground/background transitions and repeated utterances must not alter the persona mapping.
+## 7. Voice source precedence and stable profile/cache behavior
+Apply this exact order for every spoken response:
+1. If that avatar's `Manual Offline Override` is ON, use its saved offline voice and make no cloud request.
+2. Otherwise, if global mode is `Free TTS Only`, use that same avatar's offline voice and make no cloud request.
+3. Otherwise, if global mode is `Voice Studio Only`, use cloud Voice Studio only; on failure show an error and never use Free TTS.
+4. Otherwise, in `Auto` (default), try that avatar's own Voice Studio voice first. On quota, daily cap, network, API error or timeout, use only that avatar's own free offline voice.
+- A voice manually saved by the user in Offline Voice Studio always takes precedence over an automatically matched voice, even when Manual Offline Override is OFF.
+- Never use another avatar's voice, the phone default voice, or a network-required voice. If no usable voice exists, remain silent and show a visible error. DEVICE maps to NEXULA.
+- Cache entries are namespaced by persona and exact Voice Studio voice ID, expire after 30 days, and must not reuse audio from a different voice ID.
+- Prefetch each configured wake, switch and boot line once; fresh voice-ID-keyed cache entries prevent repeated cloud prefetch on later launches.
+- App launch must not request cloud TTS while the quota gate is blocked, global Free TTS Only is selected, or the corresponding avatar's Manual Offline Override is ON.
+- The Worker daily cap defaults to 100 outbound Gemini TTS calls per IST day and uses `TTS_DAILY_LIMIT`; rejected preflight requests do not consume quota.
+- Live Voice shows exactly one status line: `Cloud voice ON`, `Limit reached - free voice`, or `Free voice only`.
 
 ## 8. Regression and non-destructive change lock
 - Keep existing NexolaAI functionality, wake-word OFF-by-default behavior, explicit microphone controls, foreground microphone notification and permission boundaries intact.
@@ -81,12 +91,12 @@ When the selected mode uses Voice Studio (Auto or Voice Studio Only), the Cloudf
 
 Do not hardcode, display, request, or silently substitute legacy stock/prebuilt voice names or IDs in Android or Worker runtime code. The Android Voice Studio preview buttons must call the same locked per-avatar Worker route used for normal speech. Preview must not bypass Strict Voice Lock.
 
-Voice identity and speaking style are separate. Keep each avatar's existing persona prompt, manner, and conversational behavior unchanged. Voice provider errors must be surfaced; never replace them with another avatar's voice or Android device TTS.
+Voice identity and speaking style are separate. Use the supplied Jarvis, Friday and Ultron personality prompts exactly as specified, retaining the shared mood-tag and language rules; Nexula, Riya and DEVICE prompts remain unchanged. Voice provider errors must be surfaced; never replace them with another avatar's voice or Android device TTS.
 
 The voice-training dataset intentionally retains four recording groups: wake-positive, non-wake-negative, owner-positive and other-speaker-negative. These are four dataset classes, not four avatar voices.
 
 ## 10. Free TTS identity lock and zero-haptics policy
-- Free TTS is allowed only in `Auto` after a Voice Studio failure or when `Free TTS Only` is explicitly selected. `Voice Studio Only` must remain silent and report an error if cloud speech fails.
+- Free TTS is allowed in `Auto` after a Voice Studio failure, when `Free TTS Only` is selected, or when that avatar's `Manual Offline Override` is ON. `Voice Studio Only` must remain silent and report an error if cloud speech fails.
 - Free TTS must use an offline-capable Android `TextToSpeech.Voice`; do not select a network-required voice or silently use the engine default.
 - Match the same avatar's preferred gender hints and the response language where the device exposes usable metadata. Android's `TextToSpeech.Voice` has no standard gender property, so do not claim reliable gender detection; when metadata is absent, rank by locale and preserve character distinction with pitch/rate.
 - Never use another avatar's saved voice profile. DEVICE maps to NEXULA.
