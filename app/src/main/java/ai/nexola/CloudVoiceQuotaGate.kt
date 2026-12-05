@@ -24,7 +24,10 @@ internal class CloudVoiceQuotaGate(
         blockedUntilMillis = 0L
         probeInFlight = false
     }
-    @Synchronized fun onCloudFailure() { probeInFlight = false }
+    @Synchronized fun onCloudFailure() {
+        if (probeInFlight) blockedUntilMillis = clockMillis() + blockDurationMillis
+        probeInFlight = false
+    }
     @Synchronized fun isBlockedNow(): Boolean = blockedUntilMillis > clockMillis()
 
     companion object { const val DEFAULT_BLOCK_DURATION_MS = 30L * 60L * 1000L }
