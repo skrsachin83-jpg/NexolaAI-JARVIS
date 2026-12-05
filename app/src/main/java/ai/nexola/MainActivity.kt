@@ -1934,7 +1934,7 @@ speechRecognizerActive = false
         // Keep all five speaking characters selectable; DEVICE remains a utility profile.
         val avatars = ai.nexola.jarvis.Avatar.values()
         val labels = avatars.map { avatar ->
-            when (avatar) {
+            val label = when (avatar) {
                 ai.nexola.jarvis.Avatar.JARVIS -> "JARVIS — शांत, प्रोफेशनल, नीला"
                 ai.nexola.jarvis.Avatar.NEXULA -> "NEXULA — मुख्य AI, नीला-बैंगनी"
                 ai.nexola.jarvis.Avatar.FRIDAY -> "FRIDAY — खुशमिज़ाज, तेज़, नारंगी"
@@ -1942,6 +1942,7 @@ speechRecognizerActive = false
                 ai.nexola.jarvis.Avatar.DEVICE -> "DEVICE — फोन की आदतों के अनुसार सीखने वाला"
                 ai.nexola.jarvis.Avatar.RIYA -> "RIYA — स्नेही, गर्मजोशी वाला साथी"
             }
+            "$label\n${avatar.roleTitle}"
         }.toTypedArray()
         val current = avatars.indexOf(selectedAvatar()).coerceAtLeast(0)
         AlertDialog.Builder(this)
