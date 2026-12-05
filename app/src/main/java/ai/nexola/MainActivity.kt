@@ -246,8 +246,10 @@ class MainActivity : Activity() {
 
     private fun prefetchQuickLines() {
         val voice = humanVoice ?: return
+        if (currentVoiceEngineMode() == VoiceEngineMode.FREE_TTS_ONLY) return
         listOf(ai.nexola.jarvis.Avatar.NEXULA, selectedAvatar()).distinct().forEach { avatar ->
             val voiceAvatar = voiceAvatarFor(avatar)
+            if (prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)) return@forEach
             if (avatar == ai.nexola.jarvis.Avatar.NEXULA) {
                 voice.prefetchQuick(smartCore.cleanForSpeech("Welcome Sir, Nexula is online."), voiceAvatar)
             }
@@ -1293,14 +1295,14 @@ speechRecognizerActive = false
     private fun currentVoiceEngineMode(): VoiceEngineMode =
         VoiceEngineMode.fromPreference(prefs.getString(VoiceEngineMode.PREF_KEY, null))
 
-    private fun voiceEngineStatus(): String = when (currentVoiceEngineMode()) {
-        VoiceEngineMode.AUTO -> humanVoice?.cloudVoiceStatus() ?: "Voice Studio → Free TTS"
-        VoiceEngineMode.VOICE_STUDIO_ONLY -> "Voice Studio Only • fallback disabled"
-        VoiceEngineMode.FREE_TTS_ONLY -> "Free TTS Only • cloud bypassed"
+    private fun voiceEngineStatus(): String = when {
+        currentVoiceEngineMode() == VoiceEngineMode.FREE_TTS_ONLY -> "Free voice only"
+        prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatarFor(selectedAvatar()).name}", false) -> "Free voice only"
+        humanVoice?.cloudVoiceStatus() == "Limit reached - free voice" -> "Limit reached - free voice"
+        else -> "Cloud voice ON"
     }
-
     private fun speakFreeTts(avatar: Avatar, text: String, cloudReason: String? = null) {
-        if (cloudReason != null) voiceView?.setCloudVoiceStatus("Free TTS active • same character")
+        voiceView?.setCloudVoiceStatus(if (cloudReason != null || currentVoiceEngineMode() == VoiceEngineMode.FREE_TTS_ONLY || prefs.getBoolean("offline_voice_offline_enabled_${avatar.name}", false)) "Free voice only" else voiceEngineStatus())
         OfflineAvatarSpeech.speak(
             this, avatar, text,
             started = {
@@ -1458,6 +1460,19 @@ speechRecognizerActive = false
         voiceView?.setVoiceStatus("${selected.displayName.uppercase()} SPEAKING")
 
         val mode = currentVoiceEngineMode()
+        val manualOfflineOverride = prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)
+        val offlineSaved = prefs.getBoolean("offline_voice_is_set_${voiceAvatar.name}", false) &&
+            !prefs.getString("offline_voice_voice_name_${voiceAvatar.name}", null).isNullOrBlank()
+        if (manualOfflineOverride) {
+            pendingCloudFallbackText = null
+            pendingCloudFallbackAvatar = null
+            if (!offlineSaved) {
+                onSpeechOutputFailure(voiceAvatar, "Manual Offline Override चालू है, लेकिन इस avatar की offline voice सेव नहीं है।")
+                return
+            }
+            speakFreeTts(voiceAvatar, cleanText)
+            return
+        }
         if (mode == VoiceEngineMode.FREE_TTS_ONLY) {
             pendingCloudFallbackText = null
             pendingCloudFallbackAvatar = null
@@ -1901,8 +1916,8 @@ speechRecognizerActive = false
     }
 
     private fun showAvatarSettings() {
-        // Riya is intentionally hidden from the normal avatar picker; activate by saying "Riya".
-        val avatars = ai.nexola.jarvis.Avatar.values().filter { it != ai.nexola.jarvis.Avatar.RIYA }
+        // Keep all five speaking characters selectable; DEVICE remains a utility profile.
+        val avatars = ai.nexola.jarvis.Avatar.values()
         val labels = avatars.map { avatar ->
             when (avatar) {
                 ai.nexola.jarvis.Avatar.JARVIS -> "JARVIS — शांत, प्रोफेशनल, नीला"
@@ -1910,7 +1925,7 @@ speechRecognizerActive = false
                 ai.nexola.jarvis.Avatar.FRIDAY -> "FRIDAY — खुशमिज़ाज, तेज़, नारंगी"
                 ai.nexola.jarvis.Avatar.ULTRON -> "ULTRON — गंभीर, व्यंग्यात्मक, लाल"
                 ai.nexola.jarvis.Avatar.DEVICE -> "DEVICE — फोन की आदतों के अनुसार सीखने वाला"
-                ai.nexola.jarvis.Avatar.RIYA -> "RIYA — hidden romantic companion"
+                ai.nexola.jarvis.Avatar.RIYA -> "RIYA — warm, affectionate companion"
             }
         }.toTypedArray()
         val current = avatars.indexOf(selectedAvatar()).coerceAtLeast(0)
