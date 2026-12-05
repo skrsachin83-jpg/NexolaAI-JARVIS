@@ -1310,7 +1310,14 @@ speechRecognizerActive = false
         else -> "Cloud voice ON"
     }
     private fun speakFreeTts(avatar: Avatar, text: String, cloudReason: String? = null) {
-        voiceView?.setCloudVoiceStatus(if (cloudReason != null || currentVoiceEngineMode() == VoiceEngineMode.FREE_TTS_ONLY || prefs.getBoolean("offline_voice_offline_enabled_${avatar.name}", false)) "Free voice only" else voiceEngineStatus())
+        val status = when {
+            currentVoiceEngineMode() == VoiceEngineMode.FREE_TTS_ONLY ||
+                prefs.getBoolean("offline_voice_offline_enabled_${avatar.name}", false) -> "Free voice only"
+            humanVoice?.cloudVoiceStatus() == "Limit reached - free voice" -> "Limit reached - free voice"
+            cloudReason != null -> "Free voice only"
+            else -> voiceEngineStatus()
+        }
+        voiceView?.setCloudVoiceStatus(status)
         OfflineAvatarSpeech.speak(
             this, avatar, text,
             started = {
