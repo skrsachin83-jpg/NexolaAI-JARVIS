@@ -28,9 +28,15 @@ class HumanVoice(
     @Volatile private var activeConnection: HttpURLConnection? = null
     @Volatile private var requestId = 0
     @Volatile private var lastFailure = "TTS request failed without a provider response."
-    private val quotaGate = CloudVoiceQuotaGate({ clockMillis() }, voicePrefs.getLong(QUOTA_BLOCKED_UNTIL_KEY, 0L))
+    private val quotaGate = CloudVoiceQuotaGate(
+        { clockMillis() },
+        voicePrefs.getLong(QUOTA_BLOCKED_UNTIL_KEY, 0L),
+        initialProbeInFlight = voicePrefs.getBoolean(QUOTA_PROBE_IN_FLIGHT_KEY, false)
+    )
 
     init {
+        quotaGate.recoverInterruptedProbe()
+        persistQuotaState()
         val now = System.currentTimeMillis()
         appCtx.cacheDir.listFiles()?.forEach { file ->
             val name = file.name
@@ -48,7 +54,16 @@ class HumanVoice(
     fun cloudVoiceStatus(): String = if (quotaGate.isBlockedNow()) LIMIT_STATUS else CLOUD_ON_STATUS
     private fun clockMillis(): Long = System.currentTimeMillis()
     private fun publishCloudStatus(status: String) { main.post { onCloudStatus?.invoke(status) } }
-    private fun persistQuotaState() { voicePrefs.edit().putLong(QUOTA_BLOCKED_UNTIL_KEY, quotaGate.blockedUntilMillis).apply() }
+    private fun persistQuotaState() {
+        voicePrefs.edit()
+            .putLong(QUOTA_BLOCKED_UNTIL_KEY, quotaGate.blockedUntilMillis)
+            .putBoolean(QUOTA_PROBE_IN_FLIGHT_KEY, quotaGate.isProbeInFlight)
+            .apply()
+    }
+    private fun onCloudFailureAndPersist() {
+        quotaGate.onCloudFailure()
+        persistQuotaState()
+    }
 
     /**
      * Strict voice lock: every spoken line must come from the Worker profile
@@ -65,6 +80,7 @@ class HumanVoice(
             main.post { if (id == requestId) onSpeakError?.invoke(avatar, lastFailure) }
             return
         }
+        if (quotaGate.isProbeInFlight) persistQuotaState()
         io.execute {
             val file = fetchWav(text, avatar, requestToken = id)
             main.post {
@@ -264,6 +280,7 @@ class HumanVoice(
     companion object {
         private const val QUICK_CACHE_MAX_AGE_MS = 30L * 24L * 60L * 60L * 1000L
         private const val QUOTA_BLOCKED_UNTIL_KEY = "cloud_voice_blocked_until"
+        private const val QUOTA_PROBE_IN_FLIGHT_KEY = "cloud_voice_probe_in_flight"
         private const val CLOUD_ON_STATUS = "Cloud voice ON"
         private const val LIMIT_STATUS = "Limit reached - free voice"
         internal fun isQuotaErrorCode(code: String): Boolean = code == "GEMINI_QUOTA" || code == "TTS_DAILY_CAP"
