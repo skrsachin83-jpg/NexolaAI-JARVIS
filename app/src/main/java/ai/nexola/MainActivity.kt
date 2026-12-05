@@ -21,6 +21,9 @@ import android.provider.AlarmClock
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.widget.LinearLayout
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.widget.SeekBar
 import android.widget.TextView
 import android.net.Uri
@@ -1942,7 +1945,9 @@ speechRecognizerActive = false
                 ai.nexola.jarvis.Avatar.DEVICE -> "DEVICE — फोन की आदतों के अनुसार सीखने वाला"
                 ai.nexola.jarvis.Avatar.RIYA -> "RIYA — स्नेही, गर्मजोशी वाला साथी"
             }
-            "$label\n${avatar.roleTitle}"
+            SpannableString("$label\n${avatar.roleTitle}").apply {
+                setSpan(RelativeSizeSpan(0.78f), label.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }.toTypedArray()
         val current = avatars.indexOf(selectedAvatar()).coerceAtLeast(0)
         AlertDialog.Builder(this)
