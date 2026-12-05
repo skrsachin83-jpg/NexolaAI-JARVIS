@@ -163,7 +163,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             setBackgroundColor(0xFF3A2525.toInt())
         }
         card.addView(label("OFFLINE VOICE COLLISION WARNING", 13f, 0xFFFFD36A.toInt(), true))
-        card.addView(label(warnings.joinToString("\\n"), 12f))
+        card.addView(label(warnings.joinToString("\n"), 12f))
         bodyContainer.addView(card, 2)
     }
 
