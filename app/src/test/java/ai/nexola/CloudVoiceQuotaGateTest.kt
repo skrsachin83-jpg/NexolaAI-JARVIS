@@ -59,4 +59,15 @@ class CloudVoiceQuotaGateTest {
         assertEquals(Avatar.FRIDAY, AvatarVoiceRouting.voiceAvatarFor(CharacterAvatar.FRIDAY))
         assertEquals(Avatar.RIYA, AvatarVoiceRouting.voiceAvatarFor(CharacterAvatar.RIYA))
     }
+    @Test fun geminiQuotaAndDailyCapUseTheSameThirtyMinuteGate() {
+        assertTrue(HumanVoice.isQuotaErrorCode("GEMINI_QUOTA"))
+        assertTrue(HumanVoice.isQuotaErrorCode("TTS_DAILY_CAP"))
+        assertFalse(HumanVoice.isQuotaErrorCode("NETWORK_ERROR"))
+        var now = 25_000L
+        val gate = CloudVoiceQuotaGate({ now })
+        gate.onQuotaReached()
+        assertEquals(now + CloudVoiceQuotaGate.DEFAULT_BLOCK_DURATION_MS, gate.blockedUntilMillis)
+        assertTrue(gate.shouldUseOffline())
+    }
+
 }
