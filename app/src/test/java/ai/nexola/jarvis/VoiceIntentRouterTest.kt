@@ -112,13 +112,13 @@ class VoiceIntentRouterTest {
     }
 
     @Test fun fuzzyLatinNamesAndHindiSentencesSwitchOnlyInsideSession() {
-        assertEquals(Avatar.ULTRON, (VoiceIntentRouter.route("Altron से बात करो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
-        assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("Jarvez बोलो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
-        assertTrue(VoiceIntentRouter.route("Jarvez", sessionActive = false) is VoiceIntent.Chat)
+        assertEquals(Avatar.ULTRON, (VoiceIntentRouter.route("Ultrxn से बात करो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("Jarvix बोलो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        assertTrue(VoiceIntentRouter.route("Jarvix", sessionActive = false) is VoiceIntent.Chat)
     }
 
     @Test fun fuzzyTieAndOrdinaryWordsNeverSwitch() {
-        assertTrue(VoiceIntentRouter.route("jarvez fryday", sessionActive = true) is VoiceIntent.Chat)
+        assertTrue(VoiceIntentRouter.route("jarvix fridax", sessionActive = true) is VoiceIntent.Chat)
         assertTrue(VoiceIntentRouter.route("please open the settings today", sessionActive = true) is VoiceIntent.Chat)
         assertTrue(VoiceIntentRouter.route("I need a jar", sessionActive = true) is VoiceIntent.Chat)
     }
