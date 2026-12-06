@@ -177,3 +177,18 @@ This table documents specialization metadata only. Tool enforcement and automati
 | DEVICE | मुख्य दिमाग | Existing device-usage companion profile | BALANCED | Same metadata as NEXULA; voice routing remains NEXULA |
 
 Every speaking character retains its original personality text and TAG_RULE; one short ROLE paragraph is appended after it. Riya's existing persona limits remain unchanged and she is never auto-selected. DEVICE continues to map to NEXULA. Tool permissions are descriptive metadata only in this phase.
+
+
+## U. Speech recognition and script safety
+- Android sends the persisted `stt_language` preference to `/stt`; default is `hi` (Hindi + English), with `en` available for English only.
+- Worker STT uses Deepgram Nova-3 with the selected language and character keyterms, then Gemini when Deepgram is unavailable or temporarily blocked after authorization/billing failures.
+- Both STT paths accept only Latin and Devanagari letters. A transcript containing another script is retried once; a second failure is returned as an empty transcript with `rejected: script`.
+- Android repeats listening through its existing retry counter and never forwards an empty, rejected, or unsupported-script transcript to `/chat`.
+- Assistant replies are restricted to Hindi (Devanagari with common English words) or English. Never echo or answer in another script.
+- Character aliases include observed STT variants; fuzzy matching is limited to whole Latin tokens, and a tie never changes the active character.
+- Wake availability is model-file based: Nexula is armed; Jarvis, Ultron, Friday and Riya are not trained until their own ONNX files exist. Their JSON configs remain intact.
+
+### Samsung Galaxy A71 manual acceptance checklist — speech recognition
+- [ ] Say each of Nexula, Ultron, Jarvis, Friday and Riya alone, then each name in a Hindi/English sentence; verify the intended character is selected only in an active session.
+- [ ] Confirm every displayed transcript contains only Devanagari or English (Latin) text.
+- [ ] Speak several Hindi/Hinglish sentences and confirm none produces Urdu or Telugu text.
