@@ -19,6 +19,7 @@ import java.util.Locale
 class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var engine: TextToSpeech
     private lateinit var avatarPicker: Spinner
+    private lateinit var languagePicker: Spinner
     private lateinit var target: TextView
     private lateinit var voiceName: TextView
     private lateinit var pitchValue: TextView
@@ -30,6 +31,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
     private lateinit var bodyContainer: LinearLayout
     private val avatars = listOf("JARVIS", "ULTRON", "FRIDAY", "RIYA", "NEXULA")
     private var currentAvatar = "JARVIS"
+    private var currentLanguage = "en"
     private var voices: List<Voice> = emptyList()
     private var voiceIndex = -1
     private var ready = false
@@ -70,6 +72,10 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         avatarPicker = Spinner(this)
         avatarPicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, avatars)
         body.addView(avatarPicker)
+        body.addView(label("भाषा चुनें", 13f, 0xFFFFD36A.toInt(), true))
+        languagePicker = Spinner(this)
+        languagePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("English", "Hindi"))
+        body.addView(languagePicker)
         target = label("", 14f, 0xFFFFFFFF.toInt(), true)
         body.addView(target)
         body.addView(label("उपलब्ध offline आवाज़", 13f, 0xFFFFD36A.toInt(), true))
@@ -105,7 +111,23 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         avatarPicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
-                if (!updating) { currentAvatar = avatars[position]; if (ready) loadAvatar(currentAvatar) }
+                if (!updating) {
+                    currentAvatar = avatars[position]
+                    currentLanguage = specFor(currentAvatar).language
+                    updating = true
+                    languagePicker.setSelection(if (currentLanguage == "hi") 1 else 0)
+                    updating = false
+                    if (ready) loadAvatar(currentAvatar)
+                }
+            }
+        }
+        languagePicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                if (!updating) {
+                    currentLanguage = if (position == 1) "hi" else "en"
+                    if (ready) loadAvatar(currentAvatar)
+                }
             }
         }
         next.setOnClickListener { previewNextVoice() }
@@ -317,14 +339,15 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
     private fun loadAvatar(avatar: String) {
         currentAvatar = avatar
         val spec = specFor(avatar)
-        target.text = "लक्ष्य: ${spec.target}"
+        if (currentLanguage.isBlank()) currentLanguage = spec.language
+        target.text = "लक्ष्य: ${spec.target} • ${if (currentLanguage == "hi") "Hindi" else "English"}"
         val offline = engine.voices.orEmpty().filter { voice ->
             !voice.isNetworkConnectionRequired && voice.features.orEmpty().none {
                 it.equals("notInstalled", true) || it.equals("not_installed", true)
             }
         }
         val wantedGender = if (avatar == "JARVIS" || avatar == "ULTRON") PreferredVoiceGender.MALE else PreferredVoiceGender.FEMALE
-        val candidates = offline.filter { it.locale.language.equals(spec.language, true) }.ifEmpty { offline }
+        val candidates = offline.filter { it.locale.language.equals(currentLanguage, true) }.ifEmpty { offline }
         voices = candidates.sortedWith(compareByDescending<Voice> { voice ->
             val savedTag = prefs.getString("offline_voice_gender_${voice.name}", null)
             val tag = when (savedTag) { "MALE" -> PreferredVoiceGender.MALE; "FEMALE" -> PreferredVoiceGender.FEMALE; else -> null }
@@ -340,11 +363,11 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             order.indexOf(voice.locale.country.uppercase(Locale.ROOT)).let { if (it < 0) 99 else it }
         }.thenByDescending { it.quality }.thenBy { it.name })
 
-        val savedName = prefs.getString(key("voice_name"), null)
+        val savedName = prefs.getString(key("voice_name"), null) ?: prefs.getString("offline_voice_voice_name_${avatar}", null)
         voiceIndex = voices.indexOfFirst { it.name == savedName }.let { if (it >= 0) it else -1 }
         val saved = hasSavedProfile(avatar)
-        val pitchStart = if (saved) prefs.getFloat(key("pitch"), spec.pitch) else spec.pitch
-        val rateStart = if (saved) prefs.getFloat(key("rate"), spec.rate) else spec.rate
+        val pitchStart = if (saved) prefs.getFloat(key("pitch"), prefs.getFloat("offline_voice_pitch_${avatar}", spec.pitch)) else spec.pitch
+        val rateStart = if (saved) prefs.getFloat(key("rate"), prefs.getFloat("offline_voice_rate_${avatar}", spec.rate)) else spec.rate
         updating = true
         pitch.progress = ((pitchStart.coerceIn(0.65f, 1.40f) - 0.65f) / 0.02f).toInt().coerceIn(0, 37)
         rate.progress = ((rateStart.coerceIn(0.80f, 1.20f) - 0.80f) / 0.02f).toInt().coerceIn(0, 20)
@@ -398,6 +421,11 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             .putFloat(key("pitch"), newPitch)
             .putFloat(key("rate"), newRate)
             .putBoolean(key("is_set"), true)
+            // Legacy mirror keeps the existing Manual Offline Override switch compatible.
+            .putString("offline_voice_voice_name_${currentAvatar}", selected.name)
+            .putFloat("offline_voice_pitch_${currentAvatar}", newPitch)
+            .putFloat("offline_voice_rate_${currentAvatar}", newRate)
+            .putBoolean("offline_voice_is_set_${currentAvatar}", true)
             .apply()
         updating = true
         offlineSwitch.isEnabled = true
@@ -407,10 +435,14 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
     }
 
     private fun hasSavedProfile(avatar: String): Boolean =
-        prefs.getBoolean("offline_voice_is_set_${avatar}", false) &&
-            !prefs.getString("offline_voice_voice_name_${avatar}", null).isNullOrBlank()
+        (prefs.getBoolean("offline_voice_is_set_${avatar}_${currentLanguage}", false) ||
+            prefs.getBoolean("offline_voice_is_set_${avatar}", false)) &&
+            !(prefs.getString("offline_voice_voice_name_${avatar}_${currentLanguage}", null)
+                ?: prefs.getString("offline_voice_voice_name_${avatar}", null)).isNullOrBlank()
 
-    private fun key(field: String) = "offline_voice_${field}_${currentAvatar}"
+    private fun key(field: String): String =
+        if (field == "offline_enabled") "offline_voice_${field}_${currentAvatar}"
+        else "offline_voice_${field}_${currentAvatar}_${currentLanguage}"
     private fun updateVoiceLabel() {
         voiceName.text = if (voiceIndex in voices.indices) {
             "${voices[voiceIndex].name} • ${voices[voiceIndex].locale.toLanguageTag()} • Offline"
