@@ -29,6 +29,10 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
     private lateinit var save: Button
     private lateinit var offlineSwitch: Switch
     private lateinit var bodyContainer: LinearLayout
+    private lateinit var voiceCheckButton: Button
+    private lateinit var offlineTestButton: Button
+    private lateinit var offlineTestResults: TextView
+    private lateinit var missingPackCard: LinearLayout
     private val avatars = listOf("JARVIS", "ULTRON", "FRIDAY", "RIYA", "NEXULA")
     private var currentAvatar = "JARVIS"
     private var currentLanguage = "en"
