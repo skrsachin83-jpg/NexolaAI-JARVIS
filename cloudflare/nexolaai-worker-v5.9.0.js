@@ -527,9 +527,12 @@ async function handleTTS(request, env, cors) {
 }
 
 /* ---------------- IST daily Gemini TTS request cap ---------------- */
-async function reserveTtsDailyGeminiCall(env) {
+function configuredTtsDailyLimit(env) {
   const configured = parseInt(String(env.TTS_DAILY_LIMIT || "100"), 10);
-  const limit = Number.isFinite(configured) && configured > 0 ? configured : 100;
+  return Number.isFinite(configured) && configured > 0 ? configured : 100;
+}
+async function reserveTtsDailyGeminiCall(env) {
+  const limit = configuredTtsDailyLimit(env);
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
   }).formatToParts(new Date());
@@ -689,7 +692,7 @@ async function upstreamDetail(response) {
 
 // One Gemini TTS call using only the exact saved Voice Studio ID.
 // A same-provider model retry, if needed, retains the exact same assigned ID.
-async function geminiSpeak(env, voice, style, text) {
+async function geminiSpeak(env, voice, style, text, options = {}) {
   const apiKey = env.GEMINI_API_KEY || env.GEMINI;
   if (!apiKey) return { ok: false, status: 503, error: "GEMINI_API_KEY is not configured" };
   if (!VOICE_ID_RE.test(String(voice || ""))) {
@@ -702,16 +705,18 @@ async function geminiSpeak(env, voice, style, text) {
   const fallbackModel = String(env.GEMINI_TTS_FALLBACK_MODEL || "gemini-3.8-flash-lite-tts");
   const models = primaryModel === fallbackModel ? [primaryModel] : [primaryModel, fallbackModel];
   let lastFailure = null;
+  const enforceDailyCap = options.enforceDailyCap !== false;
+  let admitted = null;
+  if (enforceDailyCap) {
+    // Reserve once per public request, not once per model retry.
+    try { admitted = await reserveTtsDailyGeminiCall(env); }
+    catch (e) { return { ok: false, status: 503, error: "Gemini TTS daily counter unavailable", detail: scrub(e?.message) }; }
+    if (!admitted) return { ok: false, status: 429, code: "TTS_DAILY_CAP", error: "Daily Gemini voice limit reached. Try again after the IST day resets." };
+  }
 
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
     const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
-    // Count only outbound Gemini calls; preflight rejections consume no quota.
-    let admitted;
-    try { admitted = await reserveTtsDailyGeminiCall(env); }
-    catch (e) { return { ok: false, status: 503, error: "Gemini TTS daily counter unavailable", detail: scrub(e?.message) }; }
-    if (!admitted) return { ok: false, status: 429, code: "TTS_DAILY_CAP", error: "Daily Gemini voice limit reached. Try again after the IST day resets." };
-
     let upstream;
     try {
       upstream = await fetch(endpoint, {
@@ -724,8 +729,8 @@ async function geminiSpeak(env, voice, style, text) {
         signal: AbortSignal.timeout(60000)
       });
     } catch (e) {
-      // A rejected fetch produced no Gemini response, so refund its reservation.
-      try { await releaseTtsDailyGeminiCall(env, admitted); } catch {}
+      // A rejected fetch produced no Gemini response, so refund this request's reservation.
+      if (admitted) { try { await releaseTtsDailyGeminiCall(env, admitted); } catch {} }
       return { ok: false, status: 502, error: "Gemini TTS connection failed", detail: scrub(e?.message) };
     }
 
@@ -1191,7 +1196,7 @@ async function handleAdmin(request, env, url) {
       const picked = String(body.voiceId || "").trim(), voice = picked || await designedVoiceId(env, avatar);
       if (!VOICE_ID_RE.test(voice)) return json({ error: "इस अवतार की कोई Voice Studio voice उपलब्ध नहीं है।" }, 409, noStore);
       if (!(await voiceCandidateAllowed(env, avatar, voice))) return json({ error: "Strict Voice Lock: यह Voice ID इस अवतार को assign नहीं है।" }, 403, noStore);
-      const out = await geminiSpeak(env, voice, HUMAN_VOICES[avatar].style, text);
+      const out = await geminiSpeak(env, voice, HUMAN_VOICES[avatar].style, text, { enforceDailyCap: false });
       if (!out.ok) return json(out.detail ? { error: out.error, detail: out.detail } : { error: out.error }, out.status || 502, noStore);
       return new Response(out.bytes, { status:200, headers:{ ...noStore, "Content-Type":"audio/wav", "Content-Length":String(out.bytes.byteLength), "X-NexolaAI-Avatar":avatar, "X-NexolaAI-Voice":voice } });
     }
@@ -1219,6 +1224,7 @@ function statusPayload(env) {
     service: "NexolaAI",
     version: VERSION,
     status: "running",
+    ttsDailyCap: { limit: configuredTtsDailyLimit(env), timezone: "Asia/Kolkata", period: "daily" },
     voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES), deviceUses: "nexula" },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
     endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/document"],
