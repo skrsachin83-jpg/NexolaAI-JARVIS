@@ -771,7 +771,7 @@ let deepgramBlockedStatus = 0;
 let lastSttEngine = "none";
 function hasAllowedSttScript(value) {
   for (const ch of String(value || "")) {
-    if (/\\p{L}/u.test(ch) && !/[\\p{Script=Latin}\\p{Script=Devanagari}]/u.test(ch)) return false;
+    if (/\p{L}/u.test(ch) && !/[\p{Script=Latin}\p{Script=Devanagari}]/u.test(ch)) return false;
   }
   return true;
 }
@@ -793,7 +793,7 @@ async function geminiTranscribe(env, mime, b64, retry = false) {
     if (!r.ok) return {ok:false,status:r.status,error:(await apiError("Gemini-STT("+model+")",r)).message};
     const d=await r.json();
     let text=(d.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
-    if (/^NO_SPEECH\\b/i.test(text)) text="";
+    if (/^NO_SPEECH\b/i.test(text)) text="";
     return {ok:true,text,model};
   } catch(e) { return {ok:false,status:502,error:"Gemini-STT "+scrub(e?.message)}; }
 }
@@ -812,26 +812,26 @@ async function deepgramTranscribe(env, bytes, mime, language) {
   } catch(e) { return {ok:false,status:502,error:"Deepgram "+scrub(e?.message)}; }
 }
 async function handleSTT(request, env, cors) {
-  const parsed=await readJson(request,cors); if(parsed.error)return parsed.error;
+  const parsed=await readJson(request,cors); if(parsed.error)return json({error:"Invalid STT request",reason:"worker "+parsed.error.status},parsed.error.status,cors);
   const body=parsed.body||{};
   const mime=String(body.mimeType||"audio/webm").split(";")[0].trim().toLowerCase();
-  if(!/^audio\\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|flac)$/.test(mime))return json({error:"Unsupported audio format",reason:"request 415"},415,cors);
+  if(!/^audio\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|flac)$/.test(mime))return json({error:"Unsupported audio format",reason:"request 415"},415,cors);
   const b64=String(body.audio||"").replace(/^data:[^,]*,/,"");
   if(!b64)return json({error:"audio missing",reason:"request 400"},400,cors);
   if(b64.length>MAX_STT_CHARS)return json({error:"Audio is too large",reason:"request 413"},413,cors);
   if(!/^[A-Za-z0-9+/]*={0,2}$/.test(b64))return json({error:"Malformed audio base64",reason:"request 400"},400,cors);
   let bytes; try{const binary=atob(b64);bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);}catch{return json({error:"Audio decode failed",reason:"request 400"},400,cors);}
   const requested=body.language==="en"?"en":"hi";
-  const language=env.DEEPGRAM_LANG?String(env.DEEPGRAM_LANG).replace(/[^\\w-]/g,"").slice(0,12):requested;
+  const language=env.DEEPGRAM_LANG?String(env.DEEPGRAM_LANG).replace(/[^\w-]/g,"").slice(0,12):requested;
   const failures=[];
-  let engine="none", transcript="", retried=false, deepgramEmpty=false, geminiEmpty=false;
+  let engine="none", transcript="", retried=false;
   if (env.DEEPGRAM_API_KEY) {
     let dg;
     if (Date.now() < deepgramBlockedUntil) dg={ok:false,status:deepgramBlockedStatus||503};
     else dg=await deepgramTranscribe(env,bytes,mime,language);
     if (dg.ok) {
       if (dg.text.trim()) { engine="deepgram"; transcript=dg.text.trim(); }
-      else deepgramEmpty=true;
+
     } else {
       failures.push("deepgram "+(dg.status||502));
       if ([401,402,403].includes(dg.status)) {
@@ -846,7 +846,7 @@ async function handleSTT(request, env, cors) {
     const gm=await geminiTranscribe(env,mime,b64,false);
     if (gm.ok) {
       if (gm.text.trim()) { engine="gemini"; transcript=gm.text.trim(); }
-      else geminiEmpty=true;
+
     } else failures.push("gemini "+(gm.status||502));
   }
 
