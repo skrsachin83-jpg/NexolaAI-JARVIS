@@ -2,6 +2,8 @@ package ai.nexola
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import android.view.Gravity
@@ -120,6 +122,143 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         }
     }
 
+    private fun showMissingVoicePackCard() {
+        if (!::bodyContainer.isInitialized || !::engine.isInitialized) return
+        val installed = engine.voices.orEmpty().filter { !it.isNetworkConnectionRequired }
+        val missing = listOf("Hindi" to "hi", "English" to "en").filter { (_, code) ->
+            installed.none { it.locale.language.equals(code, true) }
+        }
+        if (missing.isEmpty()) return
+        missingPackCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(0xFF3A2525.toInt())
+        }
+        missingPackCard.addView(label("Wifi par ek baar offline awaaz download karein", 14f, 0xFFFFD36A.toInt(), true))
+        missingPackCard.addView(label("Missing language packs: ${missing.joinToString(", ") { it.first }}", 12f))
+        val install = button("Offline voice pack डाउनलोड करें")
+        missingPackCard.addView(install)
+        bodyContainer.addView(missingPackCard, 2)
+        install.setOnClickListener {
+            try {
+                startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
+            } catch (_: Exception) {
+                try { startActivity(Intent(Settings.ACTION_TTS_SETTINGS)) }
+                catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }
+        }
+    }
+
+    private fun runVoiceCheck() {
+        if (!ready) return
+        val candidates = engine.voices.orEmpty().filter { voice ->
+            !voice.isNetworkConnectionRequired && voice.features.orEmpty().none {
+                it.equals("notInstalled", true) || it.equals("not_installed", true)
+            }
+        }.sortedBy { it.name }
+        if (candidates.isEmpty()) { toast("कोई installed offline voice नहीं मिली।"); return }
+        var index = 0
+        fun nextVoice() {
+            if (index >= candidates.size) {
+                prefs.edit().putBoolean("offline_voice_voice_check_done", true).apply()
+                voiceCheckButton.visibility = android.view.View.GONE
+                toast("Voice Check पूरा हुआ। आपके tags अब guesses से ऊपर हैं।")
+                loadAvatar(currentAvatar)
+                return
+            }
+            val voice = candidates[index]
+            if (engine.setVoice(voice) == TextToSpeech.ERROR) {
+                index++; nextVoice(); return
+            }
+            engine.setPitch(1.0f); engine.setSpeechRate(1.0f)
+            val sample = if (voice.locale.language == "hi") "नमस्ते, यह आवाज़ कैसी लगती है?" else "Hello, this is a voice sample."
+            engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "voice_check_${index}")
+            AlertDialog.Builder(this)
+                .setTitle("Voice Check ${index + 1}/${candidates.size}")
+                .setMessage("${voice.name}\n${voice.locale.toLanguageTag()}\nअपनी सुनने की जाँच के अनुसार टैग चुनें।")
+                .setPositiveButton("Male") { _, _ ->
+                    prefs.edit().putString("offline_voice_gender_${voice.name}", "MALE").apply()
+                    index++; nextVoice()
+                }
+                .setNegativeButton("Female") { _, _ ->
+                    prefs.edit().putString("offline_voice_gender_${voice.name}", "FEMALE").apply()
+                    index++; nextVoice()
+                }
+                .setNeutralButton("Skip") { _, _ -> index++; nextVoice() }
+                .setOnCancelListener { engine.stop() }
+                .show()
+        }
+        nextVoice()
+    }
+
+    private fun runOfflineTest() {
+        if (!ready) return
+        val allVoices = engine.voices.orEmpty().filter { voice ->
+            !voice.isNetworkConnectionRequired && voice.features.orEmpty().none {
+                it.equals("notInstalled", true) || it.equals("not_installed", true)
+            }
+        }
+        val candidates = allVoices.map { voice ->
+            val tag = when (prefs.getString("offline_voice_gender_${voice.name}", null)) {
+                "MALE" -> PreferredVoiceGender.MALE
+                "FEMALE" -> PreferredVoiceGender.FEMALE
+                else -> null
+            }
+            FreeVoiceCandidate(voice.name, voice.locale.toLanguageTag(), voice.features.orEmpty(), voice.quality, voice.isNetworkConnectionRequired, tag)
+        }
+        if (candidates.isEmpty()) { offlineTestResults.text = "FAIL: कोई installed offline voice नहीं।"; return }
+        val manual = FreeVoiceAssignmentPlanner.priority.mapNotNull { avatar ->
+            val name = prefs.getString("offline_voice_voice_name_${avatar.name}", null)
+            if (prefs.getBoolean("offline_voice_is_set_${avatar.name}", false) && !name.isNullOrBlank()) {
+                avatar to (name to prefs.getFloat("offline_voice_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar).pitch))
+            } else null
+        }.toMap()
+        val result = FreeVoiceAssignmentPlanner.assign(candidates, manual, language = "en")
+        val results = mutableListOf<String>()
+        val order = FreeVoiceAssignmentPlanner.priority
+        offlineTestResults.text = "Offline test चल रहा है…"
+        fun runAt(index: Int) {
+            if (index >= order.size) {
+                offlineTestResults.text = results.joinToString("\n")
+                return
+            }
+            val avatar = order[index]
+            val assignment = result[avatar]
+            val name = manual[avatar]?.first ?: assignment?.voiceName
+            val voice = allVoices.firstOrNull { it.name == name }
+            if (voice == null || engine.setVoice(voice) == TextToSpeech.ERROR) {
+                results.add("${avatar.name}: FAIL — offline voice नहीं मिली")
+                runAt(index + 1)
+                return
+            }
+            val pitchValue = manual[avatar]?.second ?: (assignment?.pitch ?: FreeVoiceMatcher.profile(avatar).pitch)
+            val rateValue = prefs.getFloat("offline_voice_rate_${avatar.name}", FreeVoiceMatcher.profile(avatar).rate).coerceIn(0.80f, 1.20f)
+            engine.setPitch(pitchValue.coerceIn(0.65f, 1.40f))
+            engine.setSpeechRate(rateValue)
+            val utterance = "offline_test_${avatar.name}_${System.nanoTime()}"
+            engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(id: String?) = Unit
+                override fun onDone(id: String?) {
+                    runOnUiThread { results.add("${avatar.name}: PASS • ${voice.name}"); runAt(index + 1) }
+                }
+                @Deprecated("Deprecated by Android")
+                override fun onError(id: String?) {
+                    runOnUiThread { results.add("${avatar.name}: FAIL • playback error"); runAt(index + 1) }
+                }
+                override fun onError(id: String?, errorCode: Int) {
+                    runOnUiThread { results.add("${avatar.name}: FAIL • TTS $errorCode"); runAt(index + 1) }
+                }
+            })
+            val spoken = engine.speak(sampleFor(avatar.name), TextToSpeech.QUEUE_FLUSH, null, utterance)
+            if (spoken == TextToSpeech.ERROR) {
+                results.add("${avatar.name}: FAIL • speak rejected")
+                runAt(index + 1)
+            }
+        }
+        runAt(0)
+    }
+
+    @Suppress("unused")
     private fun showMissingVoiceCard(body: LinearLayout) {
         if (prefs.getBoolean("offline_voice_missing_card_dismissed", false)) return
         val missing = avatars.filterNot { hasSavedProfile(it) }
