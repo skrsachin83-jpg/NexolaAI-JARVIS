@@ -770,7 +770,7 @@ let deepgramBlockedUntil = 0;
 let lastSttEngine = "none";
 function hasAllowedSttScript(value) {
   for (const ch of String(value || "")) {
-    if (/\p{L}/u.test(ch) && !/[A-Za-z\u0900-\u097F]/u.test(ch)) return false;
+    if (/\p{L}/u.test(ch) && !/[\p{Script=Latin}\p{Script=Devanagari}]/u.test(ch)) return false;
   }
   return true;
 }
