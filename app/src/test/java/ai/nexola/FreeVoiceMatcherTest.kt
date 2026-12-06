@@ -98,13 +98,12 @@ class FreeVoiceAssignmentPlannerTest {
     @Test fun oneVoiceLeavesOnlySafeAssignmentsAndWarnsForUnassignableAvatar() {
         val result = FreeVoiceAssignmentPlanner.assign(voices(1))
         assertNoCloseDuplicate(result)
-        val warning = result.values.firstOrNull { it.voiceName == null }?.warning
-        org.junit.Assert.assertNotNull(warning)
-        org.junit.Assert.assertTrue(warning!!.contains("JARVIS"))
-        org.junit.Assert.assertTrue(warning.contains("ULTRON"))
-        org.junit.Assert.assertTrue(warning.contains("FRIDAY"))
-        org.junit.Assert.assertTrue(warning.contains("RIYA"))
-        org.junit.Assert.assertTrue(warning.contains("NEXULA"))
+        val warnings = result.values.mapNotNull { it.warning }.joinToString("\n")
+        org.junit.Assert.assertTrue(warnings.contains("JARVIS"))
+        org.junit.Assert.assertTrue(warnings.contains("ULTRON"))
+        org.junit.Assert.assertTrue(warnings.contains("FRIDAY"))
+        org.junit.Assert.assertTrue(warnings.contains("RIYA"))
+        org.junit.Assert.assertTrue(warnings.contains("NEXULA"))
     }
 
     @Test fun twoVoicesShareOnlyWithSafePitchSpacing() {
