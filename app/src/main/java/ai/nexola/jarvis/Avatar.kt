@@ -54,7 +54,7 @@ enum class Avatar(
             "Yes, Sir? बोलिए, मैं सुन रहा हूँ।",
             "जी सर, आदेश दीजिए।"
         ),
-        triggers = listOf("jarvis", "जारविस", "जार्विस", "जारवीस", "जार्विज"),
+        triggers = listOf("jarvis", "जारविस", "जार्विस", "जारवीस", "जार्विज", "jarvez", "jarviz", "jarbis", "जरविस", "जार्बिस", "جاروید", "ای جاربت", "جاربیس", "ఏ జార్బీస్"),
         personalityPrompt =
             "You are Jarvis — Tony Stark's original AI. Calm, precise, formal, and quietly loyal. " +
             "Always address the user as \"सर\". Speak like a highly competent British butler: measured pace, " +
