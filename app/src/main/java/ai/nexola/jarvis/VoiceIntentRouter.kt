@@ -42,6 +42,30 @@ object VoiceIntentRouter {
             .replace(Regex("\\s+"), " ")
             .trim()
 
+    private fun editDistance(a: String, b: String): Int {
+        if (kotlin.math.abs(a.length - b.length) > 2) return 3
+        var prev = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val cur = IntArray(b.length + 1); cur[0] = i + 1
+            for (j in b.indices) cur[j + 1] = minOf(cur[j] + 1, prev[j + 1] + 1, prev[j] + if (a[i] == b[j]) 0 else 1)
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
+    private fun fuzzyMatches(text: String): Set<Avatar> {
+        val names = mapOf("nexula" to Avatar.NEXULA, "ultron" to Avatar.ULTRON, "jarvis" to Avatar.JARVIS, "friday" to Avatar.FRIDAY, "riya" to Avatar.RIYA)
+        val candidates = text.split(Regex("\\s+")).filter { it.matches(Regex("[a-z]+")) }.flatMap { token ->
+            names.mapNotNull { (name, avatar) ->
+                val distance = editDistance(token, name)
+                if (distance in 1..if (name.length >= 7) 2 else 1) avatar to distance else null
+            }
+        }
+        if (candidates.isEmpty()) return emptySet()
+        val best = candidates.minOf { it.second }
+        return candidates.filter { it.second == best }.map { it.first }.toSet()
+    }
+
     private fun containsAlias(text: String, alias: String): Boolean {
         val key = normalize(alias)
         if (key.isEmpty()) return false
@@ -79,9 +103,16 @@ object VoiceIntentRouter {
             return VoiceIntent.CalendarRead(CalendarReadRange.TODAY)
         }
 
-        val avatarMatch = matches.firstOrNull()
-        if (avatarMatch != null && sessionActive && OrbBehaviorPolicy.canSwitchCharacter(true, explicitlyNamed = true, requested = avatarMatch.first)) {
-            return VoiceIntent.SwitchAvatar(avatarMatch.first)
+        val exactAvatars = matches.map { it.first }.distinct()
+        val fuzzy = fuzzyMatches(t)
+        val selected = when {
+            exactAvatars.size == 1 -> exactAvatars.single()
+            exactAvatars.size > 1 -> null
+            fuzzy.size == 1 -> fuzzy.single()
+            else -> null
+        }
+        if (selected != null && sessionActive && OrbBehaviorPolicy.canSwitchCharacter(true, explicitlyNamed = true, requested = selected)) {
+            return VoiceIntent.SwitchAvatar(selected)
         }
 
         if (endSessionWords.containsMatchIn(t)) return VoiceIntent.EndSession
