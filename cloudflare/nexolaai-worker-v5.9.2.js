@@ -822,6 +822,7 @@ async function handleSTT(request, env, cors) {
     else if([401,402,403].includes(dg.status)){deepgramBlockedUntil=Date.now()+600000;}
   }
   if(engine==="gemini" || !transcript){
+    engine="gemini";
     const gm=await geminiTranscribe(env,mime,b64,false);
     if(!gm.ok)return json({error:"आवाज़ पहचान नहीं चली।"},502,cors);
     transcript=gm.text;
@@ -830,6 +831,7 @@ async function handleSTT(request, env, cors) {
     retried=true;
     if(engine==="deepgram"){
       const retry=await deepgramTranscribe(env,bytes,mime,"hi");
+      if(!retry.ok && [401,402,403].includes(retry.status)) deepgramBlockedUntil=Date.now()+600000;
       transcript=retry.ok?retry.text:"";
     } else {
       const retry=await geminiTranscribe(env,mime,b64,true);
