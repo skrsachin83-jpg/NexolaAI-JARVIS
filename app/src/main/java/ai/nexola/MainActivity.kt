@@ -1185,7 +1185,7 @@ speechRecognizerActive = false
     }
 
     private fun transcribeWav(wav: ByteArray): String {
-        val payload = JSONObject().put("mimeType", "audio/wav").put("language", prefs.getString("stt_language", "hi") ?: "hi").put("audio", Base64.encodeToString(wav, Base64.NO_WRAP))
+        val payload = JSONObject().put("mimeType", "audio/wav").put("language", ai.nexola.jarvis.SttLanguagePreference.normalize(prefs.getString("stt_language", ai.nexola.jarvis.SttLanguagePreference.DEFAULT))).put("audio", Base64.encodeToString(wav, Base64.NO_WRAP))
         val conn = URL("$api/stt").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 40000; conn.doOutput = true
@@ -2011,7 +2011,7 @@ speechRecognizerActive = false
 
     private fun showSpeechLanguageSetting() {
         val options = arrayOf("Hindi + English", "English only")
-        val current = if ((prefs.getString("stt_language", "hi") ?: "hi") == "en") 1 else 0
+        val current = if (ai.nexola.jarvis.SttLanguagePreference.normalize(prefs.getString("stt_language", ai.nexola.jarvis.SttLanguagePreference.DEFAULT)) == "en") 1 else 0
         AlertDialog.Builder(this)
             .setTitle("Speech recognition language")
             .setSingleChoiceItems(options, current) { dialog, which ->
