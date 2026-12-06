@@ -817,7 +817,7 @@ async function handleSTT(request, env, cors) {
   const language=env.DEEPGRAM_LANG?String(env.DEEPGRAM_LANG).replace(/[^\w-]/g,"").slice(0,12):requested;
   let engine="gemini", transcript="", retried=false;
   if(env.DEEPGRAM_API_KEY && Date.now()>=deepgramBlockedUntil){
-    const dg=await deepgramTranscribe(env,bytes,mime,language);
+    let dg; try { dg=await deepgramTranscribe(env,bytes,mime,language); } catch(e) { dg={ok:false,status:0}; }
     if(dg.ok){engine="deepgram";transcript=dg.text;}
     else if([401,402,403].includes(dg.status)){deepgramBlockedUntil=Date.now()+600000;}
   }
@@ -830,7 +830,7 @@ async function handleSTT(request, env, cors) {
   if(!hasAllowedSttScript(transcript)){
     retried=true;
     if(engine==="deepgram"){
-      const retry=await deepgramTranscribe(env,bytes,mime,"hi");
+      let retry; try { retry=await deepgramTranscribe(env,bytes,mime,"hi"); } catch(e) { retry={ok:false,status:0}; }
       if(!retry.ok && [401,402,403].includes(retry.status)) deepgramBlockedUntil=Date.now()+600000;
       transcript=retry.ok?retry.text:"";
     } else {
