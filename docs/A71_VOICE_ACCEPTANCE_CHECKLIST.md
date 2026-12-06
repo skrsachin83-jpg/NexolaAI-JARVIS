@@ -1,0 +1,12 @@
+# Samsung Galaxy A71 — Offline Voice Acceptance Checklist
+- [ ] Airplane mode: verify no cloud TTS request and immediate same-character offline speech.
+- [ ] Complete Voice Check; verify Male/Female tags persist and override name guesses after restart.
+- [ ] Listen to JARVIS, ULTRON, FRIDAY, RIYA and NEXULA; confirm distinct character profiles.
+- [ ] Verify JARVIS/ULTRON Male and FRIDAY/RIYA/NEXULA Female where such installed voices exist; confirm named warning when unavailable.
+- [ ] Test Hindi and English replies for every character; verify locale preference and per-language saved assignment.
+- [ ] Restart app; verify assignments and manual voice choices remain unchanged.
+- [ ] Remove/omit Hindi or English voice pack; verify missing-pack card lists language and opens TTS install/settings.
+- [ ] Test pitch/rate sliders at 0.02 steps, Preview, Reset to profile and collision warning.
+- [ ] Run Offline test; verify PASS/FAIL line for each of the five characters using offline voices only.
+- [ ] Verify network-required and notInstalled voices are never selected.
+- [ ] Verify DEVICE maps to NEXULA; AI chat needs Internet while supported local commands work offline.

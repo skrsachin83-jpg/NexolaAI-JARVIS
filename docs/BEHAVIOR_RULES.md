@@ -1,7 +1,7 @@
 # NexolaAI Android Behavior Rules
 
 Status: REQUIRED CONTRACT
-Scope: Android app only. These rules do not authorize changes to Cloudflare Worker code, secrets, Voice Studio cloud rows, or app bindings.
+Scope: Android app plus the separately versioned Worker v5.9.0 candidate explicitly requested for the IST Gemini TTS daily cap. No secrets, live Worker deployment, Voice Studio cloud rows, or app bindings may be changed.
 
 ## A. Single source of truth
 1. `OrbStateHolder` is the sole runtime state authority: `IDLE`, `LISTENING`, `THINKING`, `SPEAKING`. Orb, overlay, HUD, and lock-screen renderers must read this state; no view may maintain an independent visible/idle state.
@@ -14,7 +14,7 @@ Scope: Android app only. These rules do not authorize changes to Cloudflare Work
 ## C. Character lock
 5. The selected character ID is locked for the active session. Orb colour/style, label, personality prompt, and voice must all derive from that same ID. A different character is selected only by an explicit name command in the active session.
 6. Idle wake detection is on-device only and uses one independent ONNX model per installed name. The original `wake.onnx` / `wake.json` remains the Nexula model; optional `wake_jarvis`, `wake_ultron`, `wake_friday`, and `wake_riya` model pairs arm only when both a valid JSON config and ONNX model asset are present. Missing models are shown as unarmed and must not crash the service. A name without its own installed model can switch characters only inside an active session; do not simulate idle name wake with continuous SpeechRecognizer. Riya is selected only by the Riya model or an explicit Riya name inside an active session.
-7. Per-character speech order is: that character's saved Voice Studio cloud voice, then that same character's saved offline Voice Studio voice, otherwise silence plus a visible text error. Never substitute another character's voice or the phone's default voice.
+7. Voice source precedence is strict and per avatar: (1) that avatar's Manual Offline Override ON uses its saved offline voice and makes no cloud request; (2) global Free TTS Only uses the same avatar's offline voice and makes no cloud request; (3) Voice Studio Only uses cloud voice only and shows an error on failure, never Free TTS; (4) Auto (default) tries that avatar's Voice Studio voice, then on quota, daily cap, network, API error or timeout uses only that avatar's own free offline voice. A hand-saved Offline Voice Studio voice always beats an auto-matched voice. Never use another avatar's voice, the phone default voice, or a network-required voice. If no usable voice exists, remain silent and show a visible error. DEVICE maps to NEXULA.
 
 ## D. Background and lock screen
 8. Wake Word defaults OFF. When enabled by the user, `WakeWordService` runs as a microphone foreground service with its persistent notification and remains eligible to run after the app is swiped from recents.
@@ -43,7 +43,7 @@ Scope: Android app only. These rules do not authorize changes to Cloudflare Work
 - The in-app mic button and an exact match from an installed on-device character wake model are explicit session entry points.
 - The Android app may send post-wake user audio for transcription only after the local wake detector has triggered.
 - A locked-screen phone action is rejected before any device API is invoked; unlocked actions must present a confirmation UI.
-- No changes to Worker routes, credentials, cloud Voice Studio rows, or bindings are part of this contract.
+- No changes to Worker routes beyond the explicitly requested v5.9.0 /tts-human daily-cap candidate, credentials, cloud Voice Studio rows, or bindings are part of this contract. Do not deploy the candidate automatically.
 
 ## I. Samsung Galaxy A71 manual acceptance checklist
 - [ ] Enable Wake Word and confirm the persistent microphone notification remains visible.
@@ -94,7 +94,28 @@ Physical Samsung A71 validation: not performed by CI; complete this checklist on
 29. "bhool jao <fact>" removes one uniquely matched saved fact from the existing on-device SharedPreferences memory. If no fact or multiple facts match, explain or ask for a more precise match; do not clear all memories. "meri memory dikhao" lists the same local saved facts. Existing remember commands remain supported.
 30. YouTube, calendar and memory answers use the currently called avatar's name/address and existing voice path. No avatar voice substitution is allowed.
 
-## M. Samsung Galaxy A71 manual acceptance checklist — YouTube, Calendar and Memory
+## M. Gemini voice quota block and same-character offline fallback
+
+37. Persist the Cloud voice blocked-until timestamp on-device. Only HTTP 429 responses with code `GEMINI_QUOTA` or `TTS_DAILY_CAP` start a 30-minute block. During the block, every avatar skips the cloud request and uses only its own offline voice assignment (a hand-saved Offline Voice Studio voice takes priority; otherwise use its deterministic persisted auto-assignment), including that profile's pitch and rate.
+38. The first reply after the block expires is the single cloud probe. A successful cloud audio response clears the block; either quota code on HTTP 429 starts a fresh 30-minute block. In Auto, network, API errors and timeouts also fall back to the same avatar's offline voice. In Voice Studio Only, every cloud failure shows an error and never falls back.
+39. Use the hand-saved voice when one exists; otherwise use the deterministic, persisted best-ranked unused local voice. Never overwrite a hand-saved voice or automatically enable Manual Offline Override. If no usable offline voice can be assigned, remain silent and show the visible error. Never use another character's voice or the phone default. DEVICE continues to map to NEXULA.
+40. Quick wake, switch and boot-line cache entries include the exact Voice Studio voice ID, expire after 30 days, and each configured wake line is prefetched once (a fresh cache entry prevents repeat prefetch on later launches). App launch must make no cloud TTS request while the quota gate is blocked, global Free TTS Only is selected, or that avatar's Manual Offline Override is ON. The Worker caps outbound Gemini TTS calls by IST calendar day using `TTS_DAILY_LIMIT` (default 100); rejected preflight requests do not consume the cap.
+41. Live Voice displays exactly one cloud/free status line: `Cloud voice ON`, `Limit reached - free voice`, or `Free voice only`.
+
+## N. Samsung Galaxy A71 manual acceptance checklist — quota fallback
+- [ ] On a test Worker deployment only, set `TTS_DAILY_LIMIT=1`; verify first Gemini TTS call is admitted and the next receives HTTP 429 with `TTS_DAILY_CAP`; only calls receiving a Gemini response count.
+- [ ] Confirm each configured character switches immediately to its own offline voice assignment while the 30-minute block is active.
+- [ ] Confirm saved pitch and rate are applied independently for Jarvis, Ultron, Friday, Riya and Nexula.
+- [ ] Confirm no other character's voice and no phone-default voice is ever heard.
+- [ ] Confirm a character without a saved offline voice remains silent and displays the Tools → Offline Voice Studio setup instruction.
+- [ ] Advance the test clock beyond 30 minutes; verify exactly one cloud probe occurs on the next reply.
+- [ ] Confirm successful probe restores Cloud voice ON; quota 429 restarts the 30-minute block.
+- [ ] Confirm cache files are voice-ID-specific and 30-day freshness is honored.
+- [ ] Confirm every configured wake line, switch line and boot line is prefetched.
+- [ ] Verify DEVICE speech uses NEXULA's cloud/offline profile.
+- [ ] This is a manual checklist; CI cannot claim physical Samsung A71 testing.
+
+## O. Samsung Galaxy A71 manual acceptance checklist — YouTube, Calendar and Memory
 - [ ] Say "YouTube pe Arijit Singh songs chalao": installed official YouTube app opens its search results; no YouTube API key/network API request is made.
 - [ ] Temporarily disable or uninstall YouTube: command opens the official YouTube search results URL in the browser.
 - [ ] Try Hindi/Hinglish query phrases ending in "chalao", "search karo" and "dikhao"; verify the exact query is retained.
@@ -109,7 +130,7 @@ Physical Samsung A71 validation: not performed by CI; complete this checklist on
 Meeting Notes is implemented as a separate opt-in mode described below. It remains OFF unless the user explicitly starts a session.
 
 
-## N. Optional Meeting Notes mode
+## P. Optional Meeting Notes mode
 31. Meeting Notes is OFF by default. It can be invoked by tapping Tools → Meeting Notes → Start a new recording or saying “start meeting notes”; either path opens the participant notice and recording starts only after the user explicitly confirms. It never starts from boot, wake-word detection, or app launch.
 32. Before each recording session, tell the user to inform all participants and obtain any required consent. Do not start recording if the user cancels or denies microphone/notification permission.
 33. While active, run a microphone foreground service and show a persistent notification with a Stop action. Stop immediately on user request; finish transcription of already captured chunks, then summarize.
@@ -117,7 +138,7 @@ Meeting Notes is implemented as a separate opt-in mode described below. It remai
 35. Send the transcript to the existing Worker /chat endpoint with explicit instructions to return SUMMARY, DECISIONS and ACTION ITEMS. The Worker may retain the submitted transcript in the account chat history; disclose this before recording. Save the resulting summary locally on this device; each saved summary has its own Delete action.
 36. Do not join or control Google Meet, Zoom or Teams. Do not add automatic recording, call recording, or background capture outside the explicit Meeting Notes session.
 
-## O. Samsung Galaxy A71 manual acceptance checklist — Meeting Notes
+## Q. Samsung Galaxy A71 manual acceptance checklist — Meeting Notes
 - [ ] Fresh install / first launch: verify Meeting Notes is idle and microphone is not opened by the feature.
 - [ ] Tools → Meeting Notes → Start: verify participant notice appears before Android microphone permission.
 - [ ] Cancel the notice: verify no recording notification appears and no audio is captured.
@@ -131,5 +152,13 @@ Meeting Notes is implemented as a separate opt-in mode described below. It remai
 - [ ] Confirm no raw audio file is written to shared storage or app files and no recording occurs after Stop.
 - [ ] Verify no Meet/Zoom/Teams joining or integration occurs.
 
-## P. Groq routing test coverage limitation
+## R. Groq routing test coverage limitation
 The current Android branch and the existing Cloudflare Worker have no Groq provider route, Groq client, or Groq key configuration. The existing Worker routes are Claude, OpenAI, Gemini and Cloudflare AI. A meaningful missing-key / timeout / HTTP 429 Groq fallback test cannot be added without introducing a new Groq integration and changing Worker configuration/secrets. Do not add a disconnected fake policy test or silently introduce a new provider as part of this Android-only change.
+
+## S. Offline character voice requirements (owner-requested)
+42. When cloud TTS is unavailable because of quota, daily cap or no validated Internet, Auto mode must skip cloud entirely when ConnectivityManager has no validated network and immediately use the same character's offline Android TTS voice. Do not wait for a network timeout. Cloud Voice Studio Only remains fail-closed as specified in rule 38.
+43. Offline candidates must be installed voices only: `isNetworkConnectionRequired == false` and no `notInstalled` feature. Never select a network voice or let Android silently choose its default voice. If no voice exists, show a visible error; if Hindi or English packs are missing, show “Wifi par ek baar offline awaaz download karein”, list missing languages, and open Android TTS data installation (or TTS settings).
+44. Android exposes no standard gender property. Voice-name/feature matches (including `SMTf` and `SMTm`) are suggestions only. The one-time Voice Check plays each offline candidate and saves the user's Male/Female tag by voice name; a saved tag overrides all guesses. JARVIS/ULTRON prefer Male; FRIDAY/RIYA/NEXULA prefer Female. If no voice of the required gender exists, use the closest installed offline voice, never stay silent while any offline voice exists, and show a warning naming the character and language.
+45. Default offline profiles (pitch/rate; pitch clamp 0.65–1.40, rate clamp 0.80–1.20): JARVIS male 0.90/0.92 (English en-GB → en-IN → en-US; Hindi male hi-IN); ULTRON male 0.72/0.85 (en-GB → en-US); FRIDAY female 1.10/1.10 (en-IE → en-GB → en-IN); RIYA female 1.18/0.94 (hi-IN first); NEXULA female 1.00/1.02 (hi-IN first). DEVICE always maps to NEXULA.
+46. Assignment is deterministic and persisted per character and reply language (Hindi/English), in priority JARVIS, ULTRON, FRIDAY, RIYA, NEXULA. Prefer best-ranked unused voice of the requested gender, then locale order and quality; re-pick only on user action or when the saved voice disappears. Hand-picked voices always win. If a same-gender voice must be shared, use shared pitch profiles: JARVIS 0.98/0.95, ULTRON 0.70/0.85, NEXULA 0.92/1.00, FRIDAY 1.15/1.12, RIYA 1.40/0.92. Same-voice pitch gaps must be at least 0.22; show a named warning if impossible. Per-character pitch/rate controls move in 0.02 steps, include Preview and Reset to profile, and warn on collisions.
+47. Offline Voice Studio provides a five-character Offline test with pass/fail results and explains that AI chat still needs Internet while supported local commands work offline. Airplane-mode voice operation must be tested on the physical device; CI cannot certify the installed vendor TTS engine or sound quality.
