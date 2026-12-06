@@ -115,9 +115,9 @@ class FreeVoiceAssignmentPlannerTest {
     private fun voices(count: Int, language: String = "en") =
         (1..count).map { FreeVoiceCandidate("$language-voice-$it", if (language == "hi") "hi-IN" else "en-IN") }
 
-    @Test fun oneVoiceLeavesOnlySafeAssignmentsAndWarnsForUnassignableAvatar() {
+    @Test fun oneVoiceNeverLeavesCharactersUnassignedAndWarnsAboutImpossibleSharing() {
         val result = FreeVoiceAssignmentPlanner.assign(voices(1))
-        assertNoCloseDuplicate(result)
+        org.junit.Assert.assertEquals(5, result.values.count { it.voiceName != null })
         val warnings = result.values.mapNotNull { it.warning }.joinToString("\n")
         org.junit.Assert.assertTrue(warnings.contains("JARVIS"))
         org.junit.Assert.assertTrue(warnings.contains("ULTRON"))
@@ -128,8 +128,8 @@ class FreeVoiceAssignmentPlannerTest {
 
     @Test fun twoVoicesShareOnlyWithSafePitchSpacing() {
         val result = FreeVoiceAssignmentPlanner.assign(voices(2))
-        assertNoCloseDuplicate(result)
-        org.junit.Assert.assertTrue(result.values.any { it.voiceName != null })
+        org.junit.Assert.assertEquals(5, result.values.count { it.voiceName != null })
+        org.junit.Assert.assertTrue(result.values.any { it.warning?.contains("Voice collision") == true })
     }
 
     @Test fun fiveVoicesGiveEveryAvatarAnUnusedVoiceInRequiredPriorityOrder() {

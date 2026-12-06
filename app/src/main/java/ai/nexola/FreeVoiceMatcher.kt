@@ -128,29 +128,24 @@ object FreeVoiceAssignmentPlanner {
         val result = linkedMapOf<Avatar, FreeVoiceAssignment>()
         val used = linkedMapOf<String, MutableList<Pair<Avatar, Float>>>()
         val warnings = linkedMapOf<Avatar, String>()
-
-        fun put(avatar: Avatar, name: String, pitch: Float) {
-            val safePitch = pitch.coerceIn(0.65f, 1.40f)
-            result[avatar] = FreeVoiceAssignment(name, safePitch)
-            used.getOrPut(name) { mutableListOf() }.add(avatar to safePitch)
-        }
-        fun profilePitch(avatar: Avatar, shared: Boolean): Float {
-            if (!shared) return FreeVoiceMatcher.profile(avatar, language).pitch
-            return when (avatar) {
-                Avatar.JARVIS -> 0.98f
-                Avatar.ULTRON -> 0.70f
-                Avatar.NEXULA -> 0.92f
-                Avatar.FRIDAY -> 1.15f
-                Avatar.RIYA -> 1.40f
-            }
-        }
         fun gender(avatar: Avatar) = FreeVoiceMatcher.profile(avatar, language).gender
+        fun sharedPitch(avatar: Avatar) = when (avatar) {
+            Avatar.JARVIS -> 0.98f
+            Avatar.ULTRON -> 0.70f
+            Avatar.NEXULA -> 0.92f
+            Avatar.FRIDAY -> 1.15f
+            Avatar.RIYA -> 1.40f
+        }
+        fun put(avatar: Avatar, name: String, pitch: Float) {
+            val safe = pitch.coerceIn(0.65f, 1.40f)
+            result[avatar] = FreeVoiceAssignment(name, safe)
+            used.getOrPut(name) { mutableListOf() }.add(avatar to safe)
+        }
 
-        // Explicitly saved voices reserve their exact name and pitch first.
         priority.forEach { avatar ->
             manual[avatar]?.let { (name, pitch) ->
                 if (usable.any { it.name == name }) put(avatar, name, pitch)
-                else warnings[avatar] = "Saved offline voice for ${avatar.name} is missing; re-pick it."
+                else warnings[avatar] = "${avatar.name}: saved offline voice गायब है; Re-pick करें।"
             }
         }
         priority.forEach { avatar ->
@@ -160,65 +155,54 @@ object FreeVoiceAssignmentPlanner {
         }
 
         priority.forEach { avatar ->
-            if (avatar in result) return@forEach
+            if (avatar in result || usable.isEmpty()) return@forEach
             val sample = if (language == "hi") "नमस्ते" else "Hello"
             val ranked = FreeVoiceMatcher.rank(usable, avatar, sample)
-            val sameGender = ranked.filter { candidate ->
-                FreeVoiceMatcher.guessGender(candidate)?.let { it == gender(avatar) } ?: true
-            }
-            val pool = if (sameGender.isNotEmpty()) sameGender else ranked
-            val unused = pool.firstOrNull { it.name !in used }
+            val wanted = gender(avatar)
+            val genderRanked = ranked.filter { FreeVoiceMatcher.guessGender(it) == wanted }
+            val unknownRanked = ranked.filter { FreeVoiceMatcher.guessGender(it) == null }
+            val eligible = (genderRanked + unknownRanked).ifEmpty { ranked }
+            val unused = eligible.firstOrNull { it.name !in used }
             if (unused != null) {
-                put(avatar, unused.name, profilePitch(avatar, false))
-                if (sameGender.isEmpty()) warnings[avatar] = "इस फोन पर ${gender(avatar).name.lowercase()} offline voice नहीं मिली।"
+                put(avatar, unused.name, FreeVoiceMatcher.profile(avatar, language).pitch)
+                if (genderRanked.isEmpty() && unknownRanked.isEmpty()) {
+                    warnings[avatar] = "${avatar.name}: इस फोन पर ${wanted.name.lowercase()} offline ${if (language == "hi") "Hindi" else "English"} आवाज़ नहीं मिली।"
+                }
                 return@forEach
             }
 
-            // Share only within the same gender. Apply the dedicated shared profiles
-            // to every member of that voice group, while preserving hand-picked pitch.
-            val shareCandidate = pool.firstOrNull { candidate ->
-                used[candidate.name].orEmpty().any { gender(it.first) == gender(avatar) }
+            val sameGenderVoice = eligible.firstOrNull { candidate ->
+                used[candidate.name].orEmpty().any { gender(it.first) == wanted }
             }
-            if (shareCandidate != null) {
-                val group = used[shareCandidate.name].orEmpty()
-                val proposed = profilePitch(avatar, true)
-                if (group.all { kotlin.math.abs(it.second - proposed) >= 0.22f }) {
-                    group.toList().forEach { (member, oldPitch) ->
+            val chosen = sameGenderVoice ?: eligible.firstOrNull() ?: ranked.firstOrNull()
+            if (chosen != null) {
+                val group = used[chosen.name].orEmpty().toList()
+                val desired = sharedPitch(avatar)
+                // Re-tune existing automatic users to their shared profile when safe.
+                val sharedPitches = group.associate { (member, _) -> member to sharedPitch(member) }
+                val allSafe = group.all { (member, _) ->
+                    member in manual || kotlin.math.abs(sharedPitches.getValue(member) - desired) >= 0.22f
+                }
+                if (allSafe) {
+                    group.forEach { (member, oldPitch) ->
                         if (member !in manual) {
-                            val shared = profilePitch(member, true)
-                            if (kotlin.math.abs(shared - proposed) >= 0.22f) {
-                                used[shareCandidate.name]?.remove(member to oldPitch)
-                                put(member, shareCandidate.name, shared)
-                            }
+                            used[chosen.name]?.remove(member to oldPitch)
+                            put(member, chosen.name, sharedPitches.getValue(member))
                         }
                     }
-                    if (used[shareCandidate.name].orEmpty().all { kotlin.math.abs(it.second - proposed) >= 0.22f }) {
-                        put(avatar, shareCandidate.name, proposed)
-                    } else {
-                    put(avatar, shareCandidate.name, proposed)
-                    warnings[avatar] = "Voice collision: ${(group.map { it.first } + avatar).distinct().joinToString { it.name }} — pitch gap 0.22 नहीं बन रहा।"
                 }
-                } else {
-                    val names = (group.map { it.first } + avatar).distinct().joinToString { it.name }
-                    warnings[avatar] = "Voice collision: $names — pitch gap 0.22 नहीं बन रहा।"
-                }
-            } else {
-                val fallback = ranked.firstOrNull()
-                if (fallback != null) {
-                    val existing = used[fallback.name].orEmpty()
-                    val proposed = profilePitch(avatar, true)
-                    if (existing.all { kotlin.math.abs(it.second - proposed) >= 0.22f }) put(avatar, fallback.name, proposed)
-                    else {
-                        val names = (existing.map { it.first } + avatar).distinct().joinToString { it.name }
-                        put(avatar, fallback.name, proposed)
-                        warnings[avatar] = "Voice collision: $names — pitch gap 0.22 नहीं बन रहा।"
-                    }
-                    warnings.putIfAbsent(avatar, "इस फोन पर ${gender(avatar).name.lowercase()} offline voice नहीं मिली।")
+                val currentGroup = used[chosen.name].orEmpty()
+                val collision = currentGroup.any { kotlin.math.abs(it.second - desired) < 0.22f }
+                put(avatar, chosen.name, desired)
+                val names = (currentGroup.map { it.first } + avatar).distinct().joinToString { it.name }
+                if (collision || !allSafe) warnings[avatar] = "Voice collision: $names — pitch gap 0.22 नहीं बन रहा।"
+                if (genderRanked.isEmpty() && unknownRanked.isEmpty()) {
+                    warnings.putIfAbsent(avatar, "${avatar.name}: इस फोन पर ${wanted.name.lowercase()} offline ${if (language == "hi") "Hindi" else "English"} आवाज़ नहीं मिली।")
                 }
             }
         }
 
-        used.forEach { (voiceName, group) ->
+        used.forEach { (_, group) ->
             group.forEach { (avatar, pitch) ->
                 val close = group.filter { it.first != avatar && kotlin.math.abs(it.second - pitch) < 0.22f }
                 if (close.isNotEmpty()) {
@@ -228,7 +212,7 @@ object FreeVoiceAssignmentPlanner {
             }
         }
         return priority.associateWith { avatar ->
-            val current = result[avatar] ?: FreeVoiceAssignment(null, null, warnings[avatar] ?: "कोई offline voice pack उपलब्ध नहीं है।")
+            val current = result[avatar] ?: FreeVoiceAssignment(null, null, warnings[avatar] ?: "कोई installed offline voice pack उपलब्ध नहीं है।")
             if (warnings.containsKey(avatar)) current.copy(warning = warnings[avatar]) else current
         }
     }
