@@ -1,6 +1,8 @@
 package ai.nexola
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Handler
@@ -74,6 +76,12 @@ class HumanVoice(
         if (text.isBlank()) return
         stop()
         val id = ++requestId
+        if (!hasValidatedInternet()) {
+            lastFailure = "No validated internet; use this character's offline voice."
+            publishCloudStatus("Free voice only")
+            main.post { if (id == requestId) onSpeakError?.invoke(avatar, lastFailure) }
+            return
+        }
         if (quotaGate.shouldUseOffline()) {
             lastFailure = "Gemini voice limit reached; using this character's saved offline voice."
             publishCloudStatus(LIMIT_STATUS)
@@ -88,6 +96,14 @@ class HumanVoice(
                 if (file != null) play(file, text, avatar) else onSpeakError?.invoke(avatar, lastFailure)
             }
         }
+    }
+
+    private fun hasValidatedInternet(): Boolean {
+        val manager = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = manager.activeNetwork ?: return false
+        val caps = manager.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     fun speakQuick(text: String, avatar: Avatar) {

@@ -49,7 +49,11 @@ object OfflineAvatarSpeech {
                 return@TextToSpeech
             }
 
-            val available = tts.voices.orEmpty().filterNot { it.isNetworkConnectionRequired }
+            val available = tts.voices.orEmpty().filter { voice ->
+                !voice.isNetworkConnectionRequired && voice.features.orEmpty().none {
+                    it.equals("notInstalled", true) || it.equals("not_installed", true)
+                }
+            }
             val candidates = available.map { voice ->
                 FreeVoiceCandidate(
                     name = voice.name,
@@ -96,8 +100,8 @@ object OfflineAvatarSpeech {
                 return@TextToSpeech
             }
 
-            val pitch = if (isManual) prefs.getFloat("offline_voice_pitch_${avatar.name}", profile.pitch).coerceIn(0.60f, 1.40f) else (assignment?.pitch ?: profile.pitch)
-            val rate = if (isManual) prefs.getFloat("offline_voice_rate_${avatar.name}", profile.rate) else profile.rate
+            val pitch = if (isManual) prefs.getFloat("offline_voice_pitch_${avatar.name}", profile.pitch).coerceIn(0.65f, 1.40f) else (assignment?.pitch ?: profile.pitch)
+            val rate = (if (isManual) prefs.getFloat("offline_voice_rate_${avatar.name}", profile.rate) else profile.rate).coerceIn(0.80f, 1.20f)
             tts.setPitch(pitch)
             tts.setSpeechRate(rate)
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
