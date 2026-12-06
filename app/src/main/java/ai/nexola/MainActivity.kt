@@ -2004,7 +2004,22 @@ speechRecognizerActive = false
                     "Voice assignments:\n$assignments\n\n" +
                     "Speaking style remains controlled by each avatar's existing persona profile."
             )
+            .setNeutralButton("Speech language") { _, _ -> showSpeechLanguageSetting() }
             .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun showSpeechLanguageSetting() {
+        val options = arrayOf("Hindi + English", "English only")
+        val current = if ((prefs.getString("stt_language", "hi") ?: "hi") == "en") 1 else 0
+        AlertDialog.Builder(this)
+            .setTitle("Speech recognition language")
+            .setSingleChoiceItems(options, current) { dialog, which ->
+                prefs.edit().putString("stt_language", if (which == 1) "en" else "hi").apply()
+                dialog.dismiss()
+                showToast(if (which == 1) "English only चुना गया" else "Hindi + English चुना गया")
+            }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 
