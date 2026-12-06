@@ -72,16 +72,22 @@ object OfflineAvatarSpeech {
             val byName = available.associateBy { it.name }
             val manualAssignments = FreeVoiceAssignmentPlanner.priority.mapNotNull { character ->
                 val langKey = "${character.name}_${language}"
-                val name = prefs.getString("offline_voice_voice_name_$langKey", null)
-                    ?: prefs.getString("offline_voice_voice_name_${character.name}", null)
-                if ((prefs.getBoolean("offline_voice_is_set_$langKey", false) || prefs.getBoolean("offline_voice_is_set_${character.name}", false)) && !name.isNullOrBlank()) {
+                val languageName = prefs.getString("offline_voice_voice_name_$langKey", null)
+                val legacyName = prefs.getString("offline_voice_voice_name_${character.name}", null)
+                    ?.takeIf { byName[it]?.locale?.language.equals(language, true) }
+                val name = languageName ?: legacyName
+                val manuallySet = prefs.getBoolean("offline_voice_is_set_$langKey", false) ||
+                    (legacyName != null && prefs.getBoolean("offline_voice_is_set_${character.name}", false))
+                if (manuallySet && !name.isNullOrBlank()) {
                     character to (name to prefs.getFloat("offline_voice_pitch_$langKey", prefs.getFloat("offline_voice_pitch_${character.name}", FreeVoiceMatcher.profile(character, language).pitch)))
                 } else null
             }.toMap()
             val persistedAssignments = FreeVoiceAssignmentPlanner.priority.mapNotNull { character ->
                 val langKey = "${character.name}_${language}"
-                val name = prefs.getString("offline_voice_auto_voice_name_$langKey", null)
-                    ?: prefs.getString("offline_voice_auto_voice_name_${character.name}", null)
+                val languageName = prefs.getString("offline_voice_auto_voice_name_$langKey", null)
+                val legacyName = prefs.getString("offline_voice_auto_voice_name_${character.name}", null)
+                    ?.takeIf { byName[it]?.locale?.language.equals(language, true) }
+                val name = languageName ?: legacyName
                 if (!name.isNullOrBlank()) character to (name to prefs.getFloat("offline_voice_auto_pitch_$langKey", prefs.getFloat("offline_voice_auto_pitch_${character.name}", FreeVoiceMatcher.profile(character, language).pitch)))
                 else null
             }.toMap()

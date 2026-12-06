@@ -389,7 +389,9 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             order.indexOf(voice.locale.country.uppercase(Locale.ROOT)).let { if (it < 0) 99 else it }
         }.thenByDescending { it.quality }.thenBy { it.name })
 
-        val savedName = prefs.getString(key("voice_name"), null) ?: prefs.getString("offline_voice_voice_name_${avatar}", null)
+        val legacySavedName = prefs.getString("offline_voice_voice_name_${avatar}", null)
+            ?.takeIf { name -> engine.voices.orEmpty().firstOrNull { it.name == name }?.locale?.language.equals(currentLanguage, true) }
+        val savedName = prefs.getString(key("voice_name"), null) ?: legacySavedName
         voiceIndex = voices.indexOfFirst { it.name == savedName }.let { if (it >= 0) it else -1 }
         val saved = hasSavedProfile(avatar)
         val pitchStart = if (saved) prefs.getFloat(key("pitch"), prefs.getFloat("offline_voice_pitch_${avatar}", spec.pitch)) else spec.pitch
@@ -465,11 +467,14 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         toast("${displayName(currentAvatar)} की offline आवाज़ सेव हो गई।")
     }
 
-    private fun hasSavedProfile(avatar: String): Boolean =
-        (prefs.getBoolean("offline_voice_is_set_${avatar}_${currentLanguage}", false) ||
-            prefs.getBoolean("offline_voice_is_set_${avatar}", false)) &&
-            !(prefs.getString("offline_voice_voice_name_${avatar}_${currentLanguage}", null)
-                ?: prefs.getString("offline_voice_voice_name_${avatar}", null)).isNullOrBlank()
+    private fun hasSavedProfile(avatar: String): Boolean {
+        val languageName = prefs.getString("offline_voice_voice_name_${avatar}_${currentLanguage}", null)
+        val legacyName = prefs.getString("offline_voice_voice_name_${avatar}", null)
+            ?.takeIf { name -> engine.voices.orEmpty().firstOrNull { it.name == name }?.locale?.language.equals(currentLanguage, true) }
+        return (prefs.getBoolean("offline_voice_is_set_${avatar}_${currentLanguage}", false) ||
+            (legacyName != null && prefs.getBoolean("offline_voice_is_set_${avatar}", false))) &&
+            !(languageName ?: legacyName).isNullOrBlank()
+    }
 
     private fun key(field: String): String =
         if (field == "offline_enabled") "offline_voice_${field}_${currentAvatar}"
