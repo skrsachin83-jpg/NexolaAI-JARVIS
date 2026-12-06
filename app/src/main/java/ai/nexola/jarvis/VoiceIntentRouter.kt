@@ -58,7 +58,7 @@ object VoiceIntentRouter {
         val candidates = text.split(Regex("\\s+")).filter { it.matches(Regex("[a-z]+")) }.flatMap { token ->
             names.mapNotNull { (name, avatar) ->
                 val distance = editDistance(token, name)
-                if (distance in 1..if (name.length >= 7) 2 else 1) avatar to distance else null
+                if (distance in 1..(if (name.length >= 7) 2 else 1)) avatar to distance else null
             }
         }
         if (candidates.isEmpty()) return emptySet()
