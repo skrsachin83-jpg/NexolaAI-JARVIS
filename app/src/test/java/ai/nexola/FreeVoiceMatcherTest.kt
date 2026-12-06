@@ -112,11 +112,18 @@ class FreeVoiceAssignmentPlannerTest {
         org.junit.Assert.assertTrue(result.values.any { it.voiceName != null })
     }
 
-    @Test fun fiveVoicesGiveEveryAvatarAnUnusedVoice() {
+    @Test fun fiveVoicesGiveEveryAvatarAnUnusedVoiceInRequiredPriorityOrder() {
+        org.junit.Assert.assertEquals(
+            listOf(Avatar.JARVIS, Avatar.ULTRON, Avatar.FRIDAY, Avatar.RIYA, Avatar.NEXULA),
+            FreeVoiceAssignmentPlanner.priority
+        )
         val result = FreeVoiceAssignmentPlanner.assign(voices(5))
         assertNoCloseDuplicate(result)
         org.junit.Assert.assertEquals(5, result.values.count { it.voiceName != null })
         org.junit.Assert.assertEquals(5, result.values.mapNotNull { it.voiceName }.distinct().size)
+        result.values.forEach {
+            org.junit.Assert.assertTrue(it.pitch!! in 0.60f..1.40f)
+        }
     }
 
     @Test fun hindiOnlyVoiceListRemainsCollisionSafe() {
@@ -140,5 +147,22 @@ class FreeVoiceAssignmentPlannerTest {
             persisted
         )
         org.junit.Assert.assertEquals("hand-picked", result[Avatar.JARVIS]?.voiceName)
+    }
+
+
+
+    @Test fun persistedAutomaticAssignmentsRemainStableAcrossLaunches() {
+        val persisted = mapOf(
+            Avatar.JARVIS to ("saved-jarvis" to 0.90f),
+            Avatar.ULTRON to ("saved-ultron" to 0.70f)
+        )
+        val result = FreeVoiceAssignmentPlanner.assign(
+            voices(5) + FreeVoiceCandidate("saved-jarvis", "en-IN") +
+                FreeVoiceCandidate("saved-ultron", "en-IN"),
+            persisted = persisted
+        )
+        org.junit.Assert.assertEquals("saved-jarvis", result[Avatar.JARVIS]?.voiceName)
+        org.junit.Assert.assertEquals("saved-ultron", result[Avatar.ULTRON]?.voiceName)
+        assertNoCloseDuplicate(result)
     }
 }
