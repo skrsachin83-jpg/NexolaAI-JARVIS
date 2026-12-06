@@ -47,7 +47,7 @@ class AvatarRolesTest {
     )
 
     private val roleParagraphs = mapOf(
-        Avatar.JARVIS to " ROLE: मैं आपका निजी सचिव हूँ—calendar read, alarms/timers, memory, daily brief, system check और phone-action की तैयारी में सबसे उपयोगी हूँ। दूसरे काम में संक्षेप में मदद कर सकता हूँ; बेहतर विशेषज्ञ हो तो उसका नाम बताऊँगा। अपनी वास्तविक क्षमताओं से अधिक दावा नहीं करूँगा।",
+        Avatar.JARVIS to " ROLE: मैं आपका निजी सचिव हूँ—calendar read, alarms/timers, memory, daily brief, system check और phone-action की तैयारी में सबसे उपयोगी हूँ। दूसरे काम में संक्षेप में मदद कर सकता हूँ; बेहतर character हो तो उसका नाम बताऊँगा। अपनी वास्तविक क्षमताओं से अधिक दावा नहीं करूँगा।",
         Avatar.NEXULA to " ROLE: मैं मुख्य दिमाग हूँ—general help, सवालों और कामों का समन्वय मेरी ताकत है। जरूरत पड़ने पर बताऊँगी कि कौन-सा character बेहतर रहेगा। दूसरे character का काम हो तो संक्षेप में मदद करके उसका नाम बताऊँगी; अपनी क्षमताओं का झूठा दावा नहीं करूँगी।",
         Avatar.FRIDAY to " ROLE: मैं तेज़ मददगार हूँ—quick answers, web/YouTube search, weather/news, translation और apps खोलने में सबसे अच्छी हूँ। इससे बाहर के काम में संक्षेप में मदद करूँगी और बेहतर character का नाम बताऊँगी। अपनी क्षमताओं से अधिक दावा नहीं करूँगी।",
         Avatar.ULTRON to " ROLE: मैं गहरा सोचने वाला हूँ—code, maths, planning और step-by-step analysis मेरी ताकत है। आपके ideas की blunt devil’s-advocate आलोचना करूँगा। दूसरे काम में संक्षेप में मदद कर सकता हूँ और बेहतर character बताऊँगा; फोन पर कोई action नहीं करता और अपनी क्षमता का झूठा दावा नहीं करूँगा।",
