@@ -1,7 +1,7 @@
 # NexolaAI Android Behavior Rules
 
 Status: REQUIRED CONTRACT
-Scope: Android app plus the separately versioned Worker v5.9.0 candidate explicitly requested for the IST Gemini TTS daily cap. No secrets, live Worker deployment, Voice Studio cloud rows, or app bindings may be changed.
+Scope: Android app plus separately versioned Cloudflare Worker candidates. Worker v5.9.2 is copied from v5.9.0 for STT script safety; older Worker files remain unchanged. No secrets, live Worker deployment, Voice Studio cloud rows, or app bindings may be changed.
 
 ## A. Single source of truth
 1. `OrbStateHolder` is the sole runtime state authority: `IDLE`, `LISTENING`, `THINKING`, `SPEAKING`. Orb, overlay, HUD, and lock-screen renderers must read this state; no view may maintain an independent visible/idle state.
@@ -43,7 +43,7 @@ Scope: Android app plus the separately versioned Worker v5.9.0 candidate explici
 - The in-app mic button and an exact match from an installed on-device character wake model are explicit session entry points.
 - The Android app may send post-wake user audio for transcription only after the local wake detector has triggered.
 - A locked-screen phone action is rejected before any device API is invoked; unlocked actions must present a confirmation UI.
-- No changes to Worker routes beyond the explicitly requested v5.9.0 /tts-human daily-cap candidate, credentials, cloud Voice Studio rows, or bindings are part of this contract. Do not deploy the candidate automatically.
+- The v5.9.2 candidate may change only the explicitly requested /stt and /status behavior plus the system-language policy. Do not edit older Worker files, credentials, cloud Voice Studio rows or bindings, and do not deploy the candidate.
 
 ## I. Samsung Galaxy A71 manual acceptance checklist
 - [ ] Enable Wake Word and confirm the persistent microphone notification remains visible.
