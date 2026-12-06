@@ -71,13 +71,13 @@ object FreeVoiceMatcher {
         val pool = if (genderMatches.isNotEmpty()) genderMatches else valid
         return pool.asSequence()
             .sortedWith(
-                compareByDescending<FreeVoiceCandidate> { score(it, profile, language) }
+                compareByDescending<FreeVoiceCandidate> { score(it, avatar, profile, language) }
                     .thenBy { it.name.lowercase(Locale.ROOT) }
             )
             .toList()
     }
 
-    private fun score(candidate: FreeVoiceCandidate, profile: AvatarFreeVoiceProfile, language: String): Int {
+    private fun score(candidate: FreeVoiceCandidate, avatar: Avatar, profile: AvatarFreeVoiceProfile, language: String): Int {
         val locale = Locale.forLanguageTag(candidate.localeTag)
         val gender = guessGender(candidate)
         val genderScore = when (gender) {
@@ -87,10 +87,15 @@ object FreeVoiceMatcher {
         }
         val languageScore = if (locale.language.equals(language, true)) 40 else 0
         val countryScore = when {
-            language == "hi" && locale.country.equals("IN", true) -> 18
-            language == "en" && profile.gender == PreferredVoiceGender.MALE && locale.country.equals("GB", true) -> 18
-            language == "en" && profile.gender == PreferredVoiceGender.FEMALE && locale.country.equals("IE", true) -> 20
-            language == "en" && profile.gender == PreferredVoiceGender.FEMALE && locale.country.equals("GB", true) -> 16
+            language == "hi" && locale.country.equals("IN", true) -> 20
+            language == "en" && avatar == Avatar.JARVIS && locale.country.equals("GB", true) -> 20
+            language == "en" && avatar == Avatar.JARVIS && locale.country.equals("IN", true) -> 16
+            language == "en" && avatar == Avatar.JARVIS && locale.country.equals("US", true) -> 12
+            language == "en" && avatar == Avatar.ULTRON && locale.country.equals("GB", true) -> 20
+            language == "en" && avatar == Avatar.ULTRON && locale.country.equals("US", true) -> 16
+            language == "en" && avatar == Avatar.FRIDAY && locale.country.equals("IE", true) -> 20
+            language == "en" && avatar == Avatar.FRIDAY && locale.country.equals("GB", true) -> 16
+            language == "en" && avatar == Avatar.FRIDAY && locale.country.equals("IN", true) -> 12
             language == "en" && locale.country.equals("IN", true) -> 10
             language == "en" && locale.country.equals("US", true) -> 6
             else -> 0

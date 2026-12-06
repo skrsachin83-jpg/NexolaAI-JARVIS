@@ -113,7 +113,17 @@ object OfflineAvatarSpeech {
 
             val langKey = "${avatar.name}_${language}"
             val pitch = if (isManual) prefs.getFloat("offline_voice_pitch_$langKey", prefs.getFloat("offline_voice_pitch_${avatar.name}", profile.pitch)).coerceIn(0.65f, 1.40f) else (assignment?.pitch ?: profile.pitch).coerceIn(0.65f, 1.40f)
-            val rate = (if (isManual) prefs.getFloat("offline_voice_rate_$langKey", prefs.getFloat("offline_voice_rate_${avatar.name}", profile.rate)) else profile.rate).coerceIn(0.80f, 1.20f)
+            val sharedRate = when (avatar) {
+                Avatar.JARVIS -> 0.95f
+                Avatar.ULTRON -> 0.85f
+                Avatar.NEXULA -> 1.00f
+                Avatar.FRIDAY -> 1.12f
+                Avatar.RIYA -> 0.92f
+            }
+            val isShared = assignment?.warning?.contains("Shared offline voice") == true ||
+                assignment?.warning?.contains("Voice collision") == true
+            val rate = (if (isManual) prefs.getFloat("offline_voice_rate_$langKey", prefs.getFloat("offline_voice_rate_${avatar.name}", profile.rate))
+                else if (isShared) sharedRate else profile.rate).coerceIn(0.80f, 1.20f)
             tts.setPitch(pitch)
             tts.setSpeechRate(rate)
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {

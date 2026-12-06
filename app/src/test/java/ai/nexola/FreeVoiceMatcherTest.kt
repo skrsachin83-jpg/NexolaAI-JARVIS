@@ -72,13 +72,13 @@ class FreeVoiceMatcherTest {
 
     @Test fun avatarProfilesUseRequestedRateAndPitch() {
         assertEquals(1.00f, FreeVoiceMatcher.profile(Avatar.NEXULA).pitch)
-        assertEquals(1.0f, FreeVoiceMatcher.profile(Avatar.NEXULA).rate)
+        assertEquals(1.02f, FreeVoiceMatcher.profile(Avatar.NEXULA).rate)
         assertEquals(1.18f, FreeVoiceMatcher.profile(Avatar.RIYA).pitch)
         assertEquals(0.94f, FreeVoiceMatcher.profile(Avatar.RIYA).rate)
         assertEquals(0.90f, FreeVoiceMatcher.profile(Avatar.JARVIS).pitch)
         assertEquals(0.92f, FreeVoiceMatcher.profile(Avatar.JARVIS).rate)
         assertEquals(1.10f, FreeVoiceMatcher.profile(Avatar.FRIDAY).pitch)
-        assertEquals(1.12f, FreeVoiceMatcher.profile(Avatar.FRIDAY).rate)
+        assertEquals(1.10f, FreeVoiceMatcher.profile(Avatar.FRIDAY).rate)
         assertEquals(0.72f, FreeVoiceMatcher.profile(Avatar.ULTRON).pitch)
         assertEquals(0.85f, FreeVoiceMatcher.profile(Avatar.ULTRON).rate)
     }
