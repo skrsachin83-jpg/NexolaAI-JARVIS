@@ -162,3 +162,18 @@ The current Android branch and the existing Cloudflare Worker have no Groq provi
 45. Default offline profiles (pitch/rate; pitch clamp 0.65–1.40, rate clamp 0.80–1.20): JARVIS male 0.90/0.92 (English en-GB → en-IN → en-US; Hindi male hi-IN); ULTRON male 0.72/0.85 (en-GB → en-US); FRIDAY female 1.10/1.10 (en-IE → en-GB → en-IN); RIYA female 1.18/0.94 (hi-IN first); NEXULA female 1.00/1.02 (hi-IN first). DEVICE always maps to NEXULA.
 46. Assignment is deterministic and persisted per character and reply language (Hindi/English), in priority JARVIS, ULTRON, FRIDAY, RIYA, NEXULA. Prefer best-ranked unused voice of the requested gender, then locale order and quality; re-pick only on user action or when the saved voice disappears. Hand-picked voices always win. If a same-gender voice must be shared, use shared pitch profiles: JARVIS 0.98/0.95, ULTRON 0.70/0.85, NEXULA 0.92/1.00, FRIDAY 1.15/1.12, RIYA 1.40/0.92. Same-voice pitch gaps must be at least 0.22; show a named warning if impossible. Per-character pitch/rate controls move in 0.02 steps, include Preview and Reset to profile, and warn on collisions.
 47. Offline Voice Studio provides a five-character Offline test with pass/fail results and explains that AI chat still needs Internet while supported local commands work offline. Airplane-mode voice operation must be tested on the physical device; CI cannot certify the installed vendor TTS engine or sound quality.
+
+## T. Character roles — Phase 1 metadata only
+
+This table documents specialization metadata only. Tool enforcement and automatic handoff are deferred to Phase 2; no existing behavior rule is relaxed.
+
+| Character | Role title | Strengths | Engine tier | Allowed tools |
+|---|---|---|---|---|
+| NEXULA | मुख्य दिमाग | General help, specialist handoff, tool coordination | BALANCED | All ToolId values |
+| JARVIS | निजी सचिव | Read-only calendar, alarms/timers, memory, daily brief, system check, phone actions | BALANCED | All ToolId values |
+| FRIDAY | तेज़ मददगार | Quick answers, web/YouTube search, weather/news, translation, app launch | FAST | SET_TIMER, OPEN_APP, FLASHLIGHT, VOLUME, YOUTUBE_SEARCH, WEB_SEARCH |
+| ULTRON | गहरा सोचने वाला | Code, maths, planning, step-by-step analysis, devil's-advocate critique | DEEP | None |
+| RIYA | साथी | Friendly conversation, mood support, Hindi/English practice | FAST | None |
+| DEVICE | मुख्य दिमाग | Existing device-usage companion profile | BALANCED | Same metadata as NEXULA; voice routing remains NEXULA |
+
+Every speaking character retains its original personality text and TAG_RULE; one short ROLE paragraph is appended after it. Riya's existing persona limits remain unchanged and she is never auto-selected. DEVICE continues to map to NEXULA. Tool permissions are descriptive metadata only in this phase.
