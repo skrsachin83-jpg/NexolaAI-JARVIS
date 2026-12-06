@@ -145,7 +145,10 @@ object FreeVoiceAssignmentPlanner {
                     .filter { p -> existing.all { kotlin.math.abs(it.second - p) >= 0.25f } }
                     .minByOrNull { p -> kotlin.math.abs(p - FreeVoiceMatcher.profile(avatar).pitch) }
                 if (pitch != null) add(avatar, shared.name, pitch)
-                else result[avatar] = FreeVoiceAssignment(null, null, "No safe pitch slot for ${avatar.name}.")
+                else {
+                    val names = (existing.map { it.first } + avatar).distinct().joinToString(", ") { it.name }
+                    result[avatar] = FreeVoiceAssignment(null, null, "Voice collision: $names — no safe pitch slot.")
+                }
             } else {
                 val clashing = ranked.firstOrNull()?.name
                 val names = (clashing?.let { used[it] }.orEmpty().map { it.first } + avatar).distinct().joinToString(", ") { it.name }
