@@ -44,6 +44,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     private var listening = false
     private lateinit var coreCaption: TextView
     private lateinit var brandTitle: TextView
+    private lateinit var roleTitleText: TextView
     private lateinit var subtitleText: TextView
 
     init {
@@ -69,6 +70,13 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER
         }
 
+        roleTitleText = TextView(context).apply {
+            textSize = 11f
+            letterSpacing = 0.04f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+        }
+
         subtitleText = TextView(context).apply {
             text = "NATURAL VOICE • REAL-TIME INTELLIGENCE"
             textSize = 10f
@@ -79,6 +87,14 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
 
         addView(
             brandTitle,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        addView(
+            roleTitleText,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -121,6 +137,9 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         if (::brandTitle.isInitialized) {
             brandTitle.text = lockedAvatar.displayName.uppercase()
             brandTitle.setTextColor(lockedAvatar.baseColor)
+        }
+        if (::roleTitleText.isInitialized) {
+            roleTitleText.text = lockedAvatar.roleTitle
         }
         if (::subtitleText.isInitialized) {
             subtitleText.text = "${lockedAvatar.displayName.uppercase()} — LIVE VOICE"
