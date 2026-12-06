@@ -109,7 +109,7 @@ class HumanVoice(
     fun speakQuick(text: String, avatar: Avatar) {
         if (text.isBlank()) return
         stop()
-        if (quotaGate.hasBlockHistory) { speak(text, avatar); return }
+        if (!hasValidatedInternet() || quotaGate.hasBlockHistory) { speak(text, avatar); return }
         val voiceId = latestVoiceId(avatar)
         val cached = voiceId?.let { quickFile(text, avatar, it) }
         if (cached != null && isFreshQuickFile(cached)) {
@@ -122,11 +122,11 @@ class HumanVoice(
     }
 
     fun prefetchQuick(text: String, avatar: Avatar) {
-        if (text.isBlank() || quotaGate.hasBlockHistory) return
+        if (text.isBlank() || !hasValidatedInternet() || quotaGate.hasBlockHistory) return
         val cached = latestVoiceId(avatar)?.let { quickFile(text, avatar, it) }
         if (cached != null && isFreshQuickFile(cached)) return
         warmIo.execute {
-            if (!quotaGate.hasBlockHistory) {
+            if (hasValidatedInternet() && !quotaGate.hasBlockHistory) {
                 val latest = latestVoiceId(avatar)?.let { quickFile(text, avatar, it) }
                 if (latest == null || !isFreshQuickFile(latest)) fetchWav(text, avatar, quickCache = true)
             }

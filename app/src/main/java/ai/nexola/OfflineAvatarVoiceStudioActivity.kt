@@ -257,7 +257,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
                 avatar to (name to prefs.getFloat("offline_voice_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar).pitch))
             } else null
         }.toMap()
-        val result = FreeVoiceAssignmentPlanner.assign(candidates, manual, language = "en")
+        val resultByLanguage = mutableMapOf<String, Map<Avatar, FreeVoiceAssignment>>()
         val results = mutableListOf<String>()
         val order = FreeVoiceAssignmentPlanner.priority
         offlineTestResults.text = "Offline test चल रहा है…"
@@ -267,16 +267,23 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
                 return
             }
             val avatar = order[index]
-            val assignment = result[avatar]
-            val name = manual[avatar]?.first ?: assignment?.voiceName
+            val language = if (avatar == Avatar.RIYA || avatar == Avatar.NEXULA) "hi" else "en"
+            val langKey = "${avatar.name}_${language}"
+            val languageManualName = prefs.getString("offline_voice_voice_name_$langKey", null)
+            val languageManualPitch = prefs.getFloat("offline_voice_pitch_$langKey", prefs.getFloat("offline_voice_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar, language).pitch))
+            val manualName = languageManualName ?: manual[avatar]?.first
+            val assignment = resultByLanguage.getOrPut(language) {
+                FreeVoiceAssignmentPlanner.assign(candidates, manual, language = language)
+            }[avatar]
+            val name = manualName ?: assignment?.voiceName
             val voice = allVoices.firstOrNull { it.name == name }
             if (voice == null || engine.setVoice(voice) == TextToSpeech.ERROR) {
                 results.add("${avatar.name}: FAIL — offline voice नहीं मिली")
                 runAt(index + 1)
                 return
             }
-            val pitchValue = manual[avatar]?.second ?: (assignment?.pitch ?: FreeVoiceMatcher.profile(avatar).pitch)
-            val rateValue = prefs.getFloat("offline_voice_rate_${avatar.name}", FreeVoiceMatcher.profile(avatar).rate).coerceIn(0.80f, 1.20f)
+            val pitchValue = if (manualName != null) languageManualPitch else (assignment?.pitch ?: FreeVoiceMatcher.profile(avatar, language).pitch)
+            val rateValue = prefs.getFloat("offline_voice_rate_$langKey", prefs.getFloat("offline_voice_rate_${avatar.name}", FreeVoiceMatcher.profile(avatar, language).rate)).coerceIn(0.80f, 1.20f)
             engine.setPitch(pitchValue.coerceIn(0.65f, 1.40f))
             engine.setSpeechRate(rateValue)
             val utterance = "offline_test_${avatar.name}_${System.nanoTime()}"
