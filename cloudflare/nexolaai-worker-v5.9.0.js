@@ -633,9 +633,6 @@ async function handleTtsHuman(request, env, cors, routeAvatar = null) {
   // DEVICE is mapped to NEXULA by the Android avatar router; no stock/prebuilt fallback exists.
   const designed = await designedVoiceId(env, avatar);
   if (!designed) return json({ error: "इस अवतार की Voice Studio voice सेव नहीं है।" }, 409, cors);
-  if (!(env.GEMINI_API_KEY || env.GEMINI)) {
-    return json({ error: "GEMINI_API_KEY is not configured" }, 503, cors);
-  }
   const out = await geminiSpeak(env, designed, selected.style, text);
   if (!out.ok) {
     const payload = { error: out.error };
