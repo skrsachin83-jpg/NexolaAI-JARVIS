@@ -889,9 +889,9 @@ class MainActivity : Activity() {
             You are ${avatar.displayName}, Sir's active AI character.
 
             LANGUAGE:
-            - Respond in the language used by the user.
-            - Understand Hindi, English, Hinglish and other languages.
-            - Use natural, easy-to-understand language.
+            - Reply ONLY in Hindi (Devanagari, with common English words) or English.
+            - Never reply in Urdu, Telugu, Kannada, Bengali or any other language or script, even if the user text appears in it.
+            - If text looks like noise or an unknown script, say in Hindi that it was not understood and ask the user to repeat.
             - Respect the selected character's address style.
 
             PERSONALITY:
@@ -1162,7 +1162,7 @@ speechRecognizerActive = false
                     if (token != speechCaptureToken) return@runOnUiThread
                     speechRecognizerActive = false
                     ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                    if (transcript.isNotBlank()) { sttErrorStreak = 0; sendMessage(transcript) } else scheduleSpeechRetry()
+                    if (transcript.isNotBlank() && ai.nexola.jarvis.SttScriptGuard.isAllowed(transcript)) { sttErrorStreak = 0; sendMessage(transcript) } else { showToast("आवाज़ साफ़ नहीं मिली"); scheduleSpeechRetry() }
                 }
             } catch (e: Exception) {
                 try { recorder?.stop() } catch (_: Exception) {}
@@ -1185,7 +1185,7 @@ speechRecognizerActive = false
     }
 
     private fun transcribeWav(wav: ByteArray): String {
-        val payload = JSONObject().put("mimeType", "audio/wav").put("audio", Base64.encodeToString(wav, Base64.NO_WRAP))
+        val payload = JSONObject().put("mimeType", "audio/wav").put("language", prefs.getString("stt_language", "hi") ?: "hi").put("audio", Base64.encodeToString(wav, Base64.NO_WRAP))
         val conn = URL("$api/stt").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"; conn.connectTimeout = 15000; conn.readTimeout = 40000; conn.doOutput = true
@@ -1195,7 +1195,9 @@ speechRecognizerActive = false
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             val json = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
             if (code !in 200..299) throw IllegalStateException(json.optString("error").ifBlank { "STT HTTP $code" })
-            return json.optString("text").trim()
+            val text = json.optString("text").trim()
+            if (json.optString("rejected") == "script" || text.isBlank() || !ai.nexola.jarvis.SttScriptGuard.isAllowed(text)) return ""
+            return text
         } finally { conn.disconnect() }
     }
 
