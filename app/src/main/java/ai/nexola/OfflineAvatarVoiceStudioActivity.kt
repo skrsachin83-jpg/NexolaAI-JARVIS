@@ -251,12 +251,6 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             FreeVoiceCandidate(voice.name, voice.locale.toLanguageTag(), voice.features.orEmpty(), voice.quality, voice.isNetworkConnectionRequired, tag)
         }
         if (candidates.isEmpty()) { offlineTestResults.text = "FAIL: कोई installed offline voice नहीं।"; return }
-        val manual = FreeVoiceAssignmentPlanner.priority.mapNotNull { avatar ->
-            val name = prefs.getString("offline_voice_voice_name_${avatar.name}", null)
-            if (prefs.getBoolean("offline_voice_is_set_${avatar.name}", false) && !name.isNullOrBlank()) {
-                avatar to (name to prefs.getFloat("offline_voice_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar).pitch))
-            } else null
-        }.toMap()
         val resultByLanguage = mutableMapOf<String, Map<Avatar, FreeVoiceAssignment>>()
         val results = mutableListOf<String>()
         val order = FreeVoiceAssignmentPlanner.priority
@@ -270,10 +264,23 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             val language = if (avatar == Avatar.RIYA || avatar == Avatar.NEXULA) "hi" else "en"
             val langKey = "${avatar.name}_${language}"
             val languageManualName = prefs.getString("offline_voice_voice_name_$langKey", null)
+            val legacyManualName = prefs.getString("offline_voice_voice_name_${avatar.name}", null)
+                ?.takeIf { allVoices.firstOrNull { voice -> voice.name == it }?.locale?.language.equals(language, true) }
+            val manualName = languageManualName ?: legacyManualName
             val languageManualPitch = prefs.getFloat("offline_voice_pitch_$langKey", prefs.getFloat("offline_voice_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar, language).pitch))
-            val manualName = languageManualName ?: manual[avatar]?.first
+            val manualForLanguage = FreeVoiceAssignmentPlanner.priority.mapNotNull { character ->
+                val characterKey = "${character.name}_${language}"
+                val selectedName = prefs.getString("offline_voice_voice_name_$characterKey", null)
+                    ?: prefs.getString("offline_voice_voice_name_${character.name}", null)
+                        ?.takeIf { allVoices.firstOrNull { voice -> voice.name == it }?.locale?.language.equals(language, true) }
+                val isSaved = prefs.getBoolean("offline_voice_is_set_$characterKey", false) ||
+                    (selectedName != null && prefs.getBoolean("offline_voice_is_set_${character.name}", false))
+                if (isSaved && !selectedName.isNullOrBlank()) {
+                    character to (selectedName to prefs.getFloat("offline_voice_pitch_$characterKey", prefs.getFloat("offline_voice_pitch_${character.name}", FreeVoiceMatcher.profile(character, language).pitch)))
+                } else null
+            }.toMap()
             val assignment = resultByLanguage.getOrPut(language) {
-                FreeVoiceAssignmentPlanner.assign(candidates, manual, language = language)
+                FreeVoiceAssignmentPlanner.assign(candidates, manualForLanguage, language = language)
             }[avatar]
             val name = manualName ?: assignment?.voiceName
             val voice = allVoices.firstOrNull { it.name == name }
@@ -300,7 +307,8 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
                     runOnUiThread { results.add("${avatar.name}: FAIL • TTS $errorCode"); runAt(index + 1) }
                 }
             })
-            val spoken = engine.speak(sampleFor(avatar.name), TextToSpeech.QUEUE_FLUSH, null, utterance)
+            val sample = if (language == "hi") "नमस्ते, मैं ${avatar.name.lowercase()} हूँ।" else sampleFor(avatar.name)
+            val spoken = engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, utterance)
             if (spoken == TextToSpeech.ERROR) {
                 results.add("${avatar.name}: FAIL • speak rejected")
                 runAt(index + 1)
