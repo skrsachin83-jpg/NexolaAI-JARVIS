@@ -76,7 +76,7 @@ class HumanVoice(
         if (text.isBlank()) return
         stop()
         val id = ++requestId
-        if (!hasValidatedInternet()) {
+        if (!shouldAttemptCloudTts(hasValidatedInternet())) {
             lastFailure = "No validated internet; use this character's offline voice."
             publishCloudStatus("Free voice only")
             main.post { if (id == requestId) onSpeakError?.invoke(avatar, lastFailure) }
@@ -122,11 +122,11 @@ class HumanVoice(
     }
 
     fun prefetchQuick(text: String, avatar: Avatar) {
-        if (text.isBlank() || !hasValidatedInternet() || quotaGate.hasBlockHistory) return
+        if (text.isBlank() || !shouldAttemptCloudTts(hasValidatedInternet()) || quotaGate.hasBlockHistory) return
         val cached = latestVoiceId(avatar)?.let { quickFile(text, avatar, it) }
         if (cached != null && isFreshQuickFile(cached)) return
         warmIo.execute {
-            if (hasValidatedInternet() && !quotaGate.hasBlockHistory) {
+            if (shouldAttemptCloudTts(hasValidatedInternet()) && !quotaGate.hasBlockHistory) {
                 val latest = latestVoiceId(avatar)?.let { quickFile(text, avatar, it) }
                 if (latest == null || !isFreshQuickFile(latest)) fetchWav(text, avatar, quickCache = true)
             }
@@ -300,6 +300,7 @@ class HumanVoice(
         private const val CLOUD_ON_STATUS = "Cloud voice ON"
         private const val LIMIT_STATUS = "Limit reached - free voice"
         internal fun isQuotaErrorCode(code: String): Boolean = code == "GEMINI_QUOTA" || code == "TTS_DAILY_CAP"
+        internal fun shouldAttemptCloudTts(hasValidatedInternet: Boolean): Boolean = hasValidatedInternet
         private val VOICE_ID_PATTERN = Regex("^voice_[A-Za-z0-9_-]{3,160}$")
     }
 }

@@ -70,6 +70,28 @@ class FreeVoiceMatcherTest {
         assertEquals("hi-local", FreeVoiceMatcher.rank(voices, Avatar.RIYA, "नमस्ते").first().name)
     }
 
+    @Test fun genderMatchedUnusedVoicesAreAssignedBeforeSharing() {
+        val voices = listOf(
+            FreeVoiceCandidate("male-en-gb", "en-GB", setOf("male")),
+            FreeVoiceCandidate("male-en-us", "en-US", setOf("male")),
+            FreeVoiceCandidate("female-en-ie", "en-IE", setOf("female")),
+            FreeVoiceCandidate("female-hi-in", "hi-IN", setOf("female")),
+            FreeVoiceCandidate("female-en-in", "en-IN", setOf("female"))
+        )
+        val result = FreeVoiceAssignmentPlanner.assign(voices)
+        assertEquals("male-en-gb", result[Avatar.JARVIS]?.voiceName)
+        assertEquals("male-en-us", result[Avatar.ULTRON]?.voiceName)
+        assertEquals("female-en-ie", result[Avatar.FRIDAY]?.voiceName)
+        assertEquals("female-hi-in", result[Avatar.RIYA]?.voiceName)
+        assertEquals("female-en-in", result[Avatar.NEXULA]?.voiceName)
+        assertEquals(5, result.values.mapNotNull { it.voiceName }.distinct().size)
+    }
+
+    @Test fun noValidatedNetworkMeansNoCloudTtsAttempt() {
+        assertEquals(false, HumanVoice.shouldAttemptCloudTts(false))
+        assertEquals(true, HumanVoice.shouldAttemptCloudTts(true))
+    }
+
     @Test fun avatarProfilesUseRequestedRateAndPitch() {
         assertEquals(1.00f, FreeVoiceMatcher.profile(Avatar.NEXULA).pitch)
         assertEquals(1.02f, FreeVoiceMatcher.profile(Avatar.NEXULA).rate)
