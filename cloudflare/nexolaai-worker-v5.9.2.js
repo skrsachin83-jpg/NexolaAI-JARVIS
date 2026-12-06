@@ -837,7 +837,7 @@ async function handleSTT(request, env, cors) {
       const retry=await geminiTranscribe(env,mime,b64,true);
       transcript=retry.ok?retry.text:"";
     }
-    if(!hasAllowedSttScript(transcript))return json({text:"",rejected:"script",engine,language,retried},200,cors);
+    if(!transcript || !hasAllowedSttScript(transcript))return json({text:"",rejected:"script",engine,language,retried},200,cors);
   }
   lastSttEngine=engine;
   return json({text:transcript,engine,language,retried},200,cors);
