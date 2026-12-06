@@ -705,6 +705,7 @@ async function geminiSpeak(env, voice, style, text, options = {}) {
   const fallbackModel = String(env.GEMINI_TTS_FALLBACK_MODEL || "gemini-3.8-flash-lite-tts");
   const models = primaryModel === fallbackModel ? [primaryModel] : [primaryModel, fallbackModel];
   let lastFailure = null;
+  let reachedGemini = false;
   const enforceDailyCap = options.enforceDailyCap !== false;
   let admitted = null;
   if (enforceDailyCap) {
@@ -728,9 +729,10 @@ async function geminiSpeak(env, voice, style, text, options = {}) {
         }),
         signal: AbortSignal.timeout(60000)
       });
+      reachedGemini = true;
     } catch (e) {
-      // A rejected fetch produced no Gemini response, so refund this request's reservation.
-      if (admitted) { try { await releaseTtsDailyGeminiCall(env, admitted); } catch {} }
+      // Refund only if no Gemini attempt in this request returned a response.
+      if (admitted && !reachedGemini) { try { await releaseTtsDailyGeminiCall(env, admitted); } catch {} }
       return { ok: false, status: 502, error: "Gemini TTS connection failed", detail: scrub(e?.message) };
     }
 
