@@ -97,6 +97,32 @@ class VoiceIntentRouterTest {
         assertEquals("Friday hits", (VoiceIntentRouter.route("YouTube pe Friday hits chalao", sessionActive = true) as VoiceIntent.YouTubeSearch).query)
     }
 
+    @Test fun observedTranscriptionEvidenceMapsToItsCharacter() {
+        val cases = listOf(
+            "Altron." to Avatar.ULTRON, "అల్ట్రాన్" to Avatar.ULTRON, "పల్ట్రాన్" to Avatar.ULTRON,
+            "ప్రైడే" to Avatar.FRIDAY,
+            "రియా" to Avatar.RIYA, "ریا" to Avatar.RIYA,
+            "جاروید" to Avatar.JARVIS, "ای جاربت" to Avatar.JARVIS, "جاربیس" to Avatar.JARVIS,
+            "Jarvez" to Avatar.JARVIS, "ఏ జార్బీస్" to Avatar.JARVIS,
+            "ای نکلاه" to Avatar.NEXULA, "Nexilla" to Avatar.NEXULA, "مکثولا" to Avatar.NEXULA
+        )
+        cases.forEach { (spoken, expected) ->
+            assertEquals(spoken, expected, (VoiceIntentRouter.route(spoken, sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        }
+    }
+
+    @Test fun fuzzyLatinNamesAndHindiSentencesSwitchOnlyInsideSession() {
+        assertEquals(Avatar.ULTRON, (VoiceIntentRouter.route("Altron से बात करो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("Jarvez बोलो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        assertTrue(VoiceIntentRouter.route("Jarvez", sessionActive = false) is VoiceIntent.Chat)
+    }
+
+    @Test fun fuzzyTieAndOrdinaryWordsNeverSwitch() {
+        assertTrue(VoiceIntentRouter.route("jarvez fryday", sessionActive = true) is VoiceIntent.Chat)
+        assertTrue(VoiceIntentRouter.route("please open the settings today", sessionActive = true) is VoiceIntent.Chat)
+        assertTrue(VoiceIntentRouter.route("I need a jar", sessionActive = true) is VoiceIntent.Chat)
+    }
+
     @Test fun calendarVoiceCommandsSelectTheRequestedWindow() {
         assertEquals(CalendarReadRange.TODAY, (VoiceIntentRouter.route("aaj meri meetings") as VoiceIntent.CalendarRead).range)
         assertEquals(CalendarReadRange.TOMORROW, (VoiceIntentRouter.route("kal ka schedule") as VoiceIntent.CalendarRead).range)
