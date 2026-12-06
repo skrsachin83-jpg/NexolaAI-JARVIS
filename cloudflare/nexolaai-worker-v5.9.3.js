@@ -815,12 +815,12 @@ async function handleSTT(request, env, cors) {
   const parsed=await readJson(request,cors); if(parsed.error)return json({error:"Invalid STT request",reason:"worker "+parsed.error.status},parsed.error.status,cors);
   const body=parsed.body||{};
   const mime=String(body.mimeType||"audio/webm").split(";")[0].trim().toLowerCase();
-  if(!/^audio\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|flac)$/.test(mime))return json({error:"Unsupported audio format",reason:"request 415"},415,cors);
+  if(!/^audio\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|flac)$/.test(mime))return json({error:"Unsupported audio format",reason:"worker 415"},415,cors);
   const b64=String(body.audio||"").replace(/^data:[^,]*,/,"");
-  if(!b64)return json({error:"audio missing",reason:"request 400"},400,cors);
-  if(b64.length>MAX_STT_CHARS)return json({error:"Audio is too large",reason:"request 413"},413,cors);
-  if(!/^[A-Za-z0-9+/]*={0,2}$/.test(b64))return json({error:"Malformed audio base64",reason:"request 400"},400,cors);
-  let bytes; try{const binary=atob(b64);bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);}catch{return json({error:"Audio decode failed",reason:"request 400"},400,cors);}
+  if(!b64)return json({error:"audio missing",reason:"worker 400"},400,cors);
+  if(b64.length>MAX_STT_CHARS)return json({error:"Audio is too large",reason:"worker 413"},413,cors);
+  if(!/^[A-Za-z0-9+/]*={0,2}$/.test(b64))return json({error:"Malformed audio base64",reason:"worker 400"},400,cors);
+  let bytes; try{const binary=atob(b64);bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);}catch{return json({error:"Audio decode failed",reason:"worker 400"},400,cors);}
   const requested=body.language==="en"?"en":"hi";
   const language=env.DEEPGRAM_LANG?String(env.DEEPGRAM_LANG).replace(/[^\w-]/g,"").slice(0,12):requested;
   const failures=[];
