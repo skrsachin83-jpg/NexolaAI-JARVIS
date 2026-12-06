@@ -1,6 +1,7 @@
 package ai.nexola
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.content.Intent
 import android.provider.Settings
@@ -187,7 +188,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             try {
                 startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
             } catch (_: Exception) {
-                try { startActivity(Intent(Settings.ACTION_TTS_SETTINGS)) }
+                try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
                 catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             }
         }
