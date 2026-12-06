@@ -2,6 +2,8 @@ package ai.nexola
 
 import android.app.Activity
 import android.os.Bundle
+import android.content.Intent
+import android.provider.Settings
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -62,7 +64,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("OFFLINE VOICE STUDIO", 22f, 0xFFFFD36A.toInt(), true))
-        body.addView(label("हर किरदार के लिए अलग offline आवाज़ चुनें। आवाज़ का gender अपने-आप detect नहीं किया जाता।", 13f))
+        body.addView(label("हर किरदार की offline आवाज़ चुनें। Gender पहचान केवल सुझाव है; Voice Check टैग अंतिम होगा।", 13f))
         showMissingVoiceCard(body)
         body.addView(label("किरदार चुनें", 14f, 0xFFFFD36A.toInt(), true))
         avatarPicker = Spinner(this)
@@ -73,17 +75,21 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         body.addView(label("उपलब्ध offline आवाज़", 13f, 0xFFFFD36A.toInt(), true))
         voiceName = label("आवाज़ें लोड हो रही हैं…", 13f)
         body.addView(voiceName)
-        val next = button("अगली आवाज़")
+        val next = button("Re-pick / अगली आवाज़")
         body.addView(next)
+        val preview = button("Preview")
+        body.addView(preview)
+        val reset = button("Reset to profile")
+        body.addView(reset)
         body.addView(label("Pitch", 13f, 0xFFFFD36A.toInt(), true))
         pitchValue = label("1.00", 12f)
         body.addView(pitchValue)
-        pitch = SeekBar(this).apply { max = 140; progress = 100 }
+        pitch = SeekBar(this).apply { max = 37; progress = 18 }
         body.addView(pitch)
         body.addView(label("Rate", 13f, 0xFFFFD36A.toInt(), true))
         rateValue = label("1.00", 12f)
         body.addView(rateValue)
-        rate = SeekBar(this).apply { max = 200; progress = 100 }
+        rate = SeekBar(this).apply { max = 20; progress = 10 }
         body.addView(rate)
         save = button("ये रखो")
         body.addView(save)
@@ -103,10 +109,12 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             }
         }
         next.setOnClickListener { previewNextVoice() }
-        pitch.setOnSeekBarChangeListener(sliderListener { value ->
+        preview.setOnClickListener { previewSelectedVoice() }
+        reset.setOnClickListener { resetProfile() }
+        pitch.setOnSeekBarChangeListener(sliderListener(0.65f, 37) { value ->
             pitchValue.text = "%.2f".format(Locale.US, value)
         })
-        rate.setOnSeekBarChangeListener(sliderListener { value ->
+        rate.setOnSeekBarChangeListener(sliderListener(0.80f, 20) { value ->
             rateValue.text = "%.2f".format(Locale.US, value)
         })
         save.setOnClickListener { saveVoice() }
@@ -310,23 +318,27 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         currentAvatar = avatar
         val spec = specFor(avatar)
         target.text = "लक्ष्य: ${spec.target}"
-        val offline = engine.voices.orEmpty().filter { !it.isNetworkConnectionRequired }
-        val matching = offline.filter { it.locale.language.equals(spec.language, true) }
-        val candidates = (if (matching.isNotEmpty()) matching else offline).distinctBy { it.name }
-        voices = if (avatar == "FRIDAY") {
-            candidates.sortedWith(compareBy<Voice> {
-                when (it.locale.country.uppercase(Locale.ROOT)) {
-                    "IE" -> 0
-                    "GB" -> 1
-                    "IN" -> 2
-                    else -> 3
-                }
-            }.thenBy { it.name })
-        } else if (avatar == "JARVIS") {
-            candidates.sortedWith(compareBy<Voice> {
-                if (it.locale.country.equals("GB", true)) 0 else 1
-            }.thenBy { it.name })
-        } else candidates.sortedBy { it.name }
+        val offline = engine.voices.orEmpty().filter { voice ->
+            !voice.isNetworkConnectionRequired && voice.features.orEmpty().none {
+                it.equals("notInstalled", true) || it.equals("not_installed", true)
+            }
+        }
+        val wantedGender = if (avatar == "JARVIS" || avatar == "ULTRON") PreferredVoiceGender.MALE else PreferredVoiceGender.FEMALE
+        val candidates = offline.filter { it.locale.language.equals(spec.language, true) }.ifEmpty { offline }
+        voices = candidates.sortedWith(compareByDescending<Voice> { voice ->
+            val savedTag = prefs.getString("offline_voice_gender_${voice.name}", null)
+            val tag = when (savedTag) { "MALE" -> PreferredVoiceGender.MALE; "FEMALE" -> PreferredVoiceGender.FEMALE; else -> null }
+            val guess = FreeVoiceMatcher.guessGender(FreeVoiceCandidate(voice.name, voice.locale.toLanguageTag(), voice.features.orEmpty()))
+            if (tag == wantedGender || (tag == null && guess == wantedGender)) 1 else 0
+        }.thenBy { voice ->
+            val order = when (avatar) {
+                "JARVIS" -> listOf("GB", "IN", "US")
+                "ULTRON" -> listOf("GB", "US")
+                "FRIDAY" -> listOf("IE", "GB", "IN")
+                else -> listOf("IN")
+            }
+            order.indexOf(voice.locale.country.uppercase(Locale.ROOT)).let { if (it < 0) 99 else it }
+        }.thenByDescending { it.quality }.thenBy { it.name })
 
         val savedName = prefs.getString(key("voice_name"), null)
         voiceIndex = voices.indexOfFirst { it.name == savedName }.let { if (it >= 0) it else -1 }
@@ -334,8 +346,10 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         val pitchStart = if (saved) prefs.getFloat(key("pitch"), spec.pitch) else spec.pitch
         val rateStart = if (saved) prefs.getFloat(key("rate"), spec.rate) else spec.rate
         updating = true
-        pitch.progress = (pitchStart * 100).toInt().coerceIn(60, 140)
-        rate.progress = (rateStart * 100).toInt().coerceIn(25, 200)
+        pitch.progress = ((pitchStart.coerceIn(0.65f, 1.40f) - 0.65f) / 0.02f).toInt().coerceIn(0, 37)
+        rate.progress = ((rateStart.coerceIn(0.80f, 1.20f) - 0.80f) / 0.02f).toInt().coerceIn(0, 20)
+        pitchValue.text = "%.2f".format(Locale.US, currentPitch())
+        rateValue.text = "%.2f".format(Locale.US, currentRate())
         offlineSwitch.isChecked = saved && prefs.getBoolean(key("offline_enabled"), false)
         offlineSwitch.isEnabled = true
         updating = false
@@ -355,18 +369,11 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             toast("यह offline आवाज़ चुनी नहीं जा सकी।")
             return
         }
-        engine.setPitch(pitch.progress / 100f)
-        engine.setSpeechRate(rate.progress / 100f)
+        engine.setPitch(currentPitch())
+        engine.setSpeechRate(currentRate())
         updateVoiceLabel()
-        val sample = when (currentAvatar) {
-            "RIYA" -> "नमस्ते, मैं रिया हूँ। आप कैसे हैं?"
-            "NEXULA" -> "Welcome Sir, Nexula is online. मैं आपकी क्या सहायता करूँ?"
-            "FRIDAY" -> "Hello Boss. Friday is online and ready to assist."
-            "ULTRON" -> "I am Ultron. Systems are online."
-            else -> "Good evening, Sir. I am Jarvis. How may I assist you?"
-        }
         engine.stop()
-        engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "offline_preview_${currentAvatar}")
+        engine.speak(sampleFor(currentAvatar), TextToSpeech.QUEUE_FLUSH, null, "offline_preview_${currentAvatar}")
     }
 
     private fun saveVoice() {
@@ -375,13 +382,13 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             return
         }
         val selected = voices[voiceIndex]
-        val newPitch = pitch.progress / 100f
-        val newRate = rate.progress / 100f
+        val newPitch = currentPitch()
+        val newRate = currentRate()
         for (other in avatars.filter { it != currentAvatar }) {
             val otherName = prefs.getString("offline_voice_voice_name_${other}", null)
                 ?: prefs.getString("offline_voice_auto_voice_name_${other}", null)
             val otherPitch = prefs.getFloat("offline_voice_pitch_${other}", prefs.getFloat("offline_voice_auto_pitch_${other}", Float.NaN))
-            if (otherName == selected.name && (otherPitch.isNaN() || kotlin.math.abs(newPitch - otherPitch) < 0.25f)) {
+            if (otherName == selected.name && (otherPitch.isNaN() || kotlin.math.abs(newPitch - otherPitch) < 0.22f)) {
                 toast("ये आवाज़ किसी दूसरे किरदार जैसी है")
                 return
             }
@@ -411,14 +418,11 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         else "आवाज़ चुनने के लिए “अगली आवाज़” दबाएँ।"
     }
 
-    private fun sliderListener(onValue: (Float) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+    private fun sliderListener(min: Float, maxSteps: Int, onValue: (Float) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-            if (progress < 60) {
-                seekBar?.progress = 60
-                onValue(0.60f)
-            } else {
-                onValue(progress.coerceAtMost(140) / 100f)
-            }
+            val safe = progress.coerceIn(0, maxSteps)
+            if (safe != progress) seekBar?.progress = safe
+            onValue(min + safe * 0.02f)
         }
         override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
         override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
@@ -426,11 +430,37 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private data class VoiceSpec(val language: String, val pitch: Float, val rate: Float, val target: String)
     private fun specFor(avatar: String) = when (avatar) {
-        "NEXULA" -> VoiceSpec("hi", 1.12f, 1.0f, "Female • साफ, शांत, professional Hindi/English")
-        "RIYA" -> VoiceSpec("hi", 1.22f, 0.98f, "Female • कोमल, स्नेहपूर्ण Hindi")
-        "JARVIS" -> VoiceSpec("en", 0.88f, 0.92f, "Male • शांत, analytical British/Indian English")
-        "FRIDAY" -> VoiceSpec("en", 1.15f, 1.12f, "Female • तेज़, चुस्त English/Hinglish")
-        else -> VoiceSpec("en", 0.72f, 0.85f, "Male • गंभीर, तीक्ष्ण English/Hindi")
+        "NEXULA" -> VoiceSpec("hi", 1.00f, 1.02f, "Female • clear, neutral Hindi/English")
+        "RIYA" -> VoiceSpec("hi", 1.18f, 0.94f, "Female • soft, warm Hindi")
+        "JARVIS" -> VoiceSpec("en", 0.90f, 0.92f, "Male • calm British butler; en-GB → en-IN → en-US")
+        "FRIDAY" -> VoiceSpec("en", 1.10f, 1.10f, "Female • brisk, warm; en-IE → en-GB → en-IN")
+        else -> VoiceSpec("en", 0.72f, 0.85f, "Male • deep, cold; en-GB → en-US")
+    }
+    private fun currentPitch() = (0.65f + pitch.progress.coerceIn(0, 37) * 0.02f).coerceIn(0.65f, 1.40f)
+    private fun currentRate() = (0.80f + rate.progress.coerceIn(0, 20) * 0.02f).coerceIn(0.80f, 1.20f)
+    private fun previewSelectedVoice() {
+        if (!ready || voiceIndex !in voices.indices) { toast("पहले Re-pick दबाएँ।"); return }
+        val voice = voices[voiceIndex]
+        if (engine.setVoice(voice) == TextToSpeech.ERROR) { toast("Preview असफल।"); return }
+        engine.setPitch(currentPitch()); engine.setSpeechRate(currentRate())
+        engine.speak(sampleFor(currentAvatar), TextToSpeech.QUEUE_FLUSH, null, "preview_${currentAvatar}")
+    }
+    private fun resetProfile() {
+        val spec = specFor(currentAvatar)
+        updating = true
+        pitch.progress = ((spec.pitch - 0.65f) / 0.02f).toInt().coerceIn(0, 37)
+        rate.progress = ((spec.rate - 0.80f) / 0.02f).toInt().coerceIn(0, 20)
+        pitchValue.text = "%.2f".format(Locale.US, currentPitch())
+        rateValue.text = "%.2f".format(Locale.US, currentRate())
+        updating = false
+        toast("Profile reset; सेव करने के लिए 'ये रखो' दबाएँ।")
+    }
+    private fun sampleFor(name: String) = when (name) {
+        "RIYA" -> "नमस्ते, मैं रिया हूँ। आप कैसे हैं?"
+        "NEXULA" -> "Welcome Sir, Nexula is online."
+        "FRIDAY" -> "Hello Boss. Friday is online and ready to assist."
+        "ULTRON" -> "I am Ultron. Systems are online."
+        else -> "Good evening, Sir. I am Jarvis. How may I assist you?"
     }
     private fun displayName(avatar: String) = avatar.lowercase().replaceFirstChar { it.uppercase() }
     private fun label(text: String, size: Float, color: Int = 0xFFD5D5DD.toInt(), bold: Boolean = false) =
