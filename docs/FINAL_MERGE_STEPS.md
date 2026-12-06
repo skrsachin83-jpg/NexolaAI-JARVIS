@@ -9,3 +9,6 @@ Do not merge anything until the checks below are green. These steps are for GitH
 5. Cloudflare Worker update is a separate manual action: open the existing NexolaAI Worker in Cloudflare Dashboard → **Edit code**, replace the complete editor contents with the repository file `cloudflare/nexolaai-worker-v5.9.0.js`, save/deploy it yourself, then request `GET /status` on the Worker URL and verify the JSON field `version` is exactly `5.9.0`. The Worker daily cap defaults to 100 calls per IST day; set the optional Worker variable `TTS_DAILY_LIMIT` only if you want a different cap. Do not paste only a diff or the Android APK.
    
 Rollback: if the deployed Worker fails its /status or TTS checks, restore the complete previous `cloudflare/worker.js` (5.8.8) source in the Cloudflare editor and deploy that rollback.
+
+6. Designed Voice IDs: the five stored voice IDs were created on 2026-12-03. Google exposes an `expire_time` for stored voices with a one-year expiry window; successful synthesis can extend that expiry. As a conservative maintenance deadline, recreate/verify the five IDs in Voice Studio before 2027-12-01, and check their current expiry with the Voices API.
+7. Worker target name is strictly `nexolaai`. Deploy the v5.9.0 single-file source only to the existing Worker named `nexolaai`; never deploy this build to `nexolaai-voice`.
