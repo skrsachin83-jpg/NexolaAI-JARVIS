@@ -169,7 +169,11 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private fun showMissingVoicePackCard() {
         if (!::bodyContainer.isInitialized || !::engine.isInitialized) return
-        val installed = engine.voices.orEmpty().filter { !it.isNetworkConnectionRequired }
+        val installed = engine.voices.orEmpty().filter { voice ->
+            !voice.isNetworkConnectionRequired && voice.features.orEmpty().none {
+                it.equals("notInstalled", true) || it.equals("not_installed", true)
+            }
+        }
         val missing = listOf("Hindi" to "hi", "English" to "en").filter { (_, code) ->
             installed.none { it.locale.language.equals(code, true) }
         }
