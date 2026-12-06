@@ -1162,13 +1162,13 @@ speechRecognizerActive = false
                     if (token != speechCaptureToken) return@runOnUiThread
                     speechRecognizerActive = false
                     ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                    if (transcript.isNotBlank() && ai.nexola.jarvis.SttScriptGuard.isAllowed(transcript)) { sttErrorStreak = 0; sendMessage(transcript) } else { showToast("आवाज़ साफ़ नहीं मिली"); scheduleSpeechRetry() }
+                    if (transcript.isNotBlank() && ai.nexola.jarvis.SttScriptGuard.isAllowed(transcript)) { sttErrorStreak = 0; sendMessage(transcript) } else { showToast("STT: " + (prefs.getString("last_stt_result", "empty") ?: "empty").take(60)); scheduleSpeechRetry() }
                 }
             } catch (e: Exception) {
                 try { recorder?.stop() } catch (_: Exception) {}
                 try { recorder?.release() } catch (_: Exception) {}
                 if (activeAudioRecord === recorder) activeAudioRecord = null
-                runOnUiThread { if (token == speechCaptureToken) { speechRecognizerActive = false; voiceView?.setVoiceStatus("VOICE INPUT ERROR"); showToast("Microphone/STT error: " + (e.message ?: "unknown error")); scheduleSpeechRetry() } }
+                runOnUiThread { if (token == speechCaptureToken) { speechRecognizerActive = false; voiceView?.setVoiceStatus("VOICE INPUT ERROR"); val message = e.message.orEmpty(); showToast(if (message.startsWith("STT:")) message.take(60) else "Microphone error: " + message.take(40)); scheduleSpeechRetry() } }
             } finally { if (activeAudioRecord === recorder) activeAudioRecord = null }
         }
     }
@@ -1184,6 +1184,10 @@ speechRecognizerActive = false
         return out.toByteArray()
     }
 
+    private fun saveLastSttResult(reason: String) {
+        prefs.edit().putString("last_stt_result", reason.replace(Regex("\\s+"), " ").take(60)).apply()
+    }
+
     private fun transcribeWav(wav: ByteArray): String {
         val payload = JSONObject().put("mimeType", "audio/wav").put("language", ai.nexola.jarvis.SttLanguagePreference.normalize(prefs.getString("stt_language", ai.nexola.jarvis.SttLanguagePreference.DEFAULT))).put("audio", Base64.encodeToString(wav, Base64.NO_WRAP))
         val conn = URL("$api/stt").openConnection() as HttpURLConnection
@@ -1194,10 +1198,23 @@ speechRecognizerActive = false
             val code = conn.responseCode
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             val json = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
-            if (code !in 200..299) throw IllegalStateException(json.optString("error").ifBlank { "STT HTTP $code" })
             val text = json.optString("text").trim()
-            if (json.optString("rejected") == "script" || text.isBlank() || !ai.nexola.jarvis.SttScriptGuard.isAllowed(text)) return ""
+            var reason = json.optString("reason").trim().ifBlank { if (code in 200..299 && text.isNotBlank()) "ok" else "worker $code" }
+            if (code !in 200..299) {
+                saveLastSttResult(reason)
+                throw IllegalStateException("STT: $reason")
+            }
+            if (text.isBlank() || json.optString("rejected") == "script" || !ai.nexola.jarvis.SttScriptGuard.isAllowed(text)) {
+                if (reason == "ok") reason = "empty"
+                saveLastSttResult(reason)
+                return ""
+            }
+            saveLastSttResult("ok")
             return text
+        } catch (e: Exception) {
+            if (e.message?.startsWith("STT:") == true) throw e
+            saveLastSttResult("network 502")
+            throw IllegalStateException("STT: network 502", e)
         } finally { conn.disconnect() }
     }
 
@@ -2002,6 +2019,7 @@ speechRecognizerActive = false
                     "DEVICE uses the NEXULA assignment.\n" +
                     "No stock/prebuilt voice, random voice, pitch/speed substitution, or Android system TTS fallback is allowed.\n\n" +
                     "Voice assignments:\n$assignments\n\n" +
+                    "Last STT result: ${prefs.getString("last_stt_result", "Not yet tested") ?: "Not yet tested"}\n\n" +
                     "Speaking style remains controlled by each avatar's existing persona profile."
             )
             .setNeutralButton("Speech language") { _, _ -> showSpeechLanguageSetting() }
