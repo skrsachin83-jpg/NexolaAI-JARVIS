@@ -1281,12 +1281,12 @@ export default {
       return json(statusPayload(env), 200, cors);
     }
 
-    if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+    if (request.method !== "POST") return json(url.pathname === "/stt" ? { error: "Method not allowed", reason: "worker 405" } : { error: "Method not allowed" }, 405, cors);
     // Browser requests are origin-checked. Native Android clients often have no Origin header,
     // so they are allowed through this check and remain protected by rate limiting and user validation.
-    if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "Origin not allowed" }, 403, cors);
+    if (origin && !allowedOrigins(env).includes(origin)) return json(url.pathname === "/stt" ? { error: "Origin not allowed", reason: "worker 403" } : { error: "Origin not allowed" }, 403, cors);
 
-    if (!env.DB) return json({ error: "D1 database binding missing" }, 503, cors);
+    if (!env.DB) return json(url.pathname === "/stt" ? { error: "D1 database binding missing", reason: "worker 503" } : { error: "D1 database binding missing" }, 503, cors);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     try {
       await ensureSchema(env);
@@ -1297,7 +1297,8 @@ export default {
           code: "ENDPOINT_RATE_LIMIT",
           endpoint: quota.route,
           limitPerHour: quota.limit,
-          requestsThisHour: quota.count
+          requestsThisHour: quota.count,
+          ...(url.pathname === "/stt" ? { reason: "worker 429" } : {})
         }, 429, cors);
       }
       switch (url.pathname) {
@@ -1317,7 +1318,7 @@ export default {
     } catch (e) {
       console.error("worker error:", e?.stack || e);
       const detail = env.HIDE_ERRORS === "1" ? "" : " [" + scrub(e?.message) + "]";
-      return json({ error: "Server error" + detail }, 500, cors);
+      return json(url.pathname === "/stt" ? { error: "Server error" + detail, reason: "worker 500" } : { error: "Server error" + detail }, 500, cors);
     }
   }
 };
