@@ -33,6 +33,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
     private lateinit var offlineTestButton: Button
     private lateinit var offlineTestResults: TextView
     private lateinit var missingPackCard: LinearLayout
+    private var collisionCard: LinearLayout? = null
     private val avatars = listOf("JARVIS", "ULTRON", "FRIDAY", "RIYA", "NEXULA")
     private var currentAvatar = "JARVIS"
     private var currentLanguage = "en"
@@ -55,7 +56,6 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         }
         ready = true
         loadAvatar(currentAvatar)
-        showVoiceCollisionCard()
         showMissingVoicePackCard()
         voiceCheckButton.visibility = if (prefs.getBoolean("offline_voice_voice_check_done", false)) android.view.View.GONE else android.view.View.VISIBLE
     }
@@ -332,7 +332,10 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
 
     private fun showVoiceCollisionCard() {
         if (!::bodyContainer.isInitialized || !::engine.isInitialized) return
-        val candidates = engine.voices.orEmpty().map { voice ->
+        collisionCard?.let { bodyContainer.removeView(it) }
+        val allVoices = engine.voices.orEmpty().filter { FreeVoiceMatcher.isUsableOffline(FreeVoiceCandidate(it.name, it.locale.toLanguageTag(), it.features.orEmpty(), it.quality, it.isNetworkConnectionRequired)) }
+        val voiceByName = allVoices.associateBy { it.name }
+        val candidates = allVoices.map { voice ->
             FreeVoiceCandidate(
                 name = voice.name,
                 localeTag = voice.locale.toLanguageTag(),
@@ -347,14 +350,24 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             )
         }
         val manual = FreeVoiceAssignmentPlanner.priority.mapNotNull { avatar ->
-            val name = prefs.getString("offline_voice_voice_name_${avatar.name}", null)
-            if (prefs.getBoolean("offline_voice_is_set_${avatar.name}", false) && !name.isNullOrBlank()) {
-                avatar to (name to prefs.getFloat("offline_voice_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar).pitch))
+            val key = "${avatar.name}_${currentLanguage}"
+            val langName = prefs.getString("offline_voice_voice_name_$key", null)
+            val legacyName = prefs.getString("offline_voice_voice_name_${avatar.name}", null)
+                ?.takeIf { voiceByName[it]?.locale?.language.equals(currentLanguage, true) }
+            val name = langName ?: legacyName
+            val isSaved = prefs.getBoolean("offline_voice_is_set_$key", false) ||
+                (legacyName != null && prefs.getBoolean("offline_voice_is_set_${avatar.name}", false))
+            if (isSaved && !name.isNullOrBlank()) {
+                avatar to (name to prefs.getFloat("offline_voice_pitch_$key", prefs.getFloat("offline_voice_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar, currentLanguage).pitch)))
             } else null
         }.toMap()
         val persisted = FreeVoiceAssignmentPlanner.priority.mapNotNull { avatar ->
-            val name = prefs.getString("offline_voice_auto_voice_name_${avatar.name}", null)
-            if (!name.isNullOrBlank()) avatar to (name to prefs.getFloat("offline_voice_auto_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar).pitch))
+            val key = "${avatar.name}_${currentLanguage}"
+            val langName = prefs.getString("offline_voice_auto_voice_name_$key", null)
+            val legacyName = prefs.getString("offline_voice_auto_voice_name_${avatar.name}", null)
+                ?.takeIf { voiceByName[it]?.locale?.language.equals(currentLanguage, true) }
+            val name = langName ?: legacyName
+            if (!name.isNullOrBlank()) avatar to (name to prefs.getFloat("offline_voice_auto_pitch_$key", prefs.getFloat("offline_voice_auto_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar, currentLanguage).pitch)))
             else null
         }.toMap()
         val warnings = FreeVoiceAssignmentPlanner.assign(candidates, manual, persisted, currentLanguage)
@@ -365,8 +378,9 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             setPadding(dp(12), dp(10), dp(12), dp(10))
             setBackgroundColor(0xFF3A2525.toInt())
         }
-        card.addView(label("OFFLINE VOICE COLLISION WARNING", 13f, 0xFFFFD36A.toInt(), true))
+        card.addView(label("OFFLINE VOICE WARNINGS • ${currentLanguage.uppercase(Locale.ROOT)}", 13f, 0xFFFFD36A.toInt(), true))
         card.addView(label(warnings.joinToString("\n"), 12f))
+        collisionCard = card
         bodyContainer.addView(card, 2)
     }
 
@@ -414,6 +428,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         updating = false
         updateVoiceLabel()
         save.isEnabled = voices.isNotEmpty()
+        showVoiceCollisionCard()
     }
 
     private fun previewNextVoice() {
