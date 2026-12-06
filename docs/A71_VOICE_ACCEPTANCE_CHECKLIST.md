@@ -1,14 +1,12 @@
-# Samsung Galaxy A71 — Voice Acceptance Checklist
-- [ ] Auto: normal reply uses that avatar's Voice Studio voice; force quota/daily-cap, network, API and timeout failures to verify same-avatar offline fallback.
-- [ ] Voice Studio Only: force cloud failure; visible error, no Free TTS.
-- [ ] Free TTS Only: confirm zero cloud TTS requests, including launch prefetch.
-- [ ] Manual Offline Override ON: own saved offline voice, zero cloud requests; OFF restores Auto.
-- [ ] Hand-saved offline voice beats auto-matched voice.
-- [ ] Listen to all five characters; confirm distinct voices and no pitch collision.
-- [ ] With too few voices, confirm warning card names every clashing character.
-- [ ] DEVICE always maps to NEXULA.
-- [ ] Network-required voices are excluded; no usable voice means silence plus visible error.
-- [ ] Trigger quota; after 30 minutes confirm exactly one probe, including after restarting during a probe.
-- [ ] Live Voice shows only: Cloud voice ON / Limit reached - free voice / Free voice only.
-- [ ] Confirm wake, stop/interruption, continuous listening and background/foreground behavior remain unchanged.
-- [ ] Confirm wake/switch/boot cache is voice-ID-specific, lasts 30 days and is not refetched on every launch.
+# Samsung Galaxy A71 — Offline Voice Acceptance Checklist
+- [ ] Airplane mode: verify no cloud TTS request and immediate same-character offline speech.
+- [ ] Complete Voice Check; verify Male/Female tags persist and override name guesses after restart.
+- [ ] Listen to JARVIS, ULTRON, FRIDAY, RIYA and NEXULA; confirm distinct character profiles.
+- [ ] Verify JARVIS/ULTRON Male and FRIDAY/RIYA/NEXULA Female where such installed voices exist; confirm named warning when unavailable.
+- [ ] Test Hindi and English replies for every character; verify locale preference and per-language saved assignment.
+- [ ] Restart app; verify assignments and manual voice choices remain unchanged.
+- [ ] Remove/omit Hindi or English voice pack; verify missing-pack card lists language and opens TTS install/settings.
+- [ ] Test pitch/rate sliders at 0.02 steps, Preview, Reset to profile and collision warning.
+- [ ] Run Offline test; verify PASS/FAIL line for each of the five characters using offline voices only.
+- [ ] Verify network-required and notInstalled voices are never selected.
+- [ ] Verify DEVICE maps to NEXULA; AI chat needs Internet while supported local commands work offline.

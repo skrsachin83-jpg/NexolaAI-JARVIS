@@ -109,3 +109,15 @@ The voice-training dataset intentionally retains four recording groups: wake-pos
 9. Verify Voice Studio Only never falls back and Free TTS Only makes no cloud TTS request.
 10. Verify each avatar's Free TTS profile keeps its own gender preference, language preference, pitch and rate; verify no cross-avatar voice is used.
 11. Verify app taps, wake detection, alerts and error paths trigger no app-generated vibration or haptic feedback.
+
+## 11. Offline-only character voice, gender and profile lock
+- Only installed Android TTS voices with `isNetworkConnectionRequired == false` and without the `notInstalled` feature are eligible. No network voice and no implicit Android default voice are permitted.
+- If ConnectivityManager reports no active network with both INTERNET and VALIDATED capabilities, do not make a cloud TTS request; immediately invoke the same persona's offline voice. This fast path applies to Auto; Voice Studio Only remains fail-closed per rule 7.
+- Android TTS has no gender field. Voice-name/feature analysis (including `SMTf` / `SMTm`) is a suggestion. Voice Check plays each offline candidate and stores the user's Male/Female/Skip result per voice name. User tags always override guesses.
+- JARVIS and ULTRON prefer Male voices. FRIDAY, RIYA and NEXULA prefer Female voices. If the requested gender is unavailable, use the closest available offline voice, show a warning naming the character and Hindi/English language, and never stay silent while any eligible offline voice exists. If no offline voice exists, show an actionable missing-pack card.
+- Missing Hindi/English packs must display “Wifi par ek baar offline awaaz download karein”, list the missing language(s), and open `TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA`, falling back to Android TTS settings.
+- Default profiles (pitch/rate): JARVIS 0.90/0.92; ULTRON 0.72/0.85; FRIDAY 1.10/1.10; RIYA 1.18/0.94; NEXULA 1.00/1.02. Clamp pitch to 0.65–1.40 and rate to 0.80–1.20. JARVIS English locale order is en-GB, en-IN, en-US; ULTRON en-GB then en-US; FRIDAY en-IE, en-GB, en-IN; RIYA and NEXULA prefer hi-IN. Hindi JARVIS requires male hi-IN where available.
+- Persist deterministic assignments per avatar and reply language (Hindi/English), in priority JARVIS, ULTRON, FRIDAY, RIYA, NEXULA. Re-pick only on user action or voice disappearance. An explicitly hand-picked voice always wins.
+- If a same-gender voice must be shared, use shared pitch/rate: JARVIS 0.98/0.95, ULTRON 0.70/0.85, NEXULA 0.92/1.00, FRIDAY 1.15/1.12, RIYA 1.40/0.92. Shared voices must have at least 0.22 pitch gap; show a visible warning naming all affected characters if the device's voice inventory makes this impossible.
+- Studio controls provide per-character/per-language pitch and rate sliders in 0.02 steps, Preview, Re-pick and Reset to profile. Offline test speaks one line for each of the five characters and reports pass/fail. Note: AI chat needs Internet; supported local commands remain offline-capable.
+- DEVICE maps to NEXULA. Never use another character's voice, an unassigned voice or a phone-default voice.

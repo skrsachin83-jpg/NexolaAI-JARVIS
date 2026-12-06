@@ -323,7 +323,12 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
                 localeTag = voice.locale.toLanguageTag(),
                 features = voice.features.orEmpty(),
                 quality = voice.quality,
-                requiresNetwork = voice.isNetworkConnectionRequired
+                requiresNetwork = voice.isNetworkConnectionRequired,
+                taggedGender = when (prefs.getString("offline_voice_gender_${voice.name}", null)) {
+                    "MALE" -> PreferredVoiceGender.MALE
+                    "FEMALE" -> PreferredVoiceGender.FEMALE
+                    else -> null
+                }
             )
         }
         val manual = FreeVoiceAssignmentPlanner.priority.mapNotNull { avatar ->
@@ -337,7 +342,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             if (!name.isNullOrBlank()) avatar to (name to prefs.getFloat("offline_voice_auto_pitch_${avatar.name}", FreeVoiceMatcher.profile(avatar).pitch))
             else null
         }.toMap()
-        val warnings = FreeVoiceAssignmentPlanner.assign(candidates, manual, persisted)
+        val warnings = FreeVoiceAssignmentPlanner.assign(candidates, manual, persisted, currentLanguage)
             .values.mapNotNull { it.warning }.distinct()
         if (warnings.isEmpty()) return
         val card = LinearLayout(this).apply {

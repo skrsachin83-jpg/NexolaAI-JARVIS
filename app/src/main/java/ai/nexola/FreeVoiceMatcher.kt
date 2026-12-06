@@ -195,6 +195,9 @@ object FreeVoiceAssignmentPlanner {
                 val collision = currentGroup.any { kotlin.math.abs(it.second - desired) < 0.22f }
                 put(avatar, chosen.name, desired)
                 val names = (currentGroup.map { it.first } + avatar).distinct().joinToString { it.name }
+                (currentGroup.map { it.first } + avatar).distinct().forEach { member ->
+                    warnings.putIfAbsent(member, "Shared offline voice: $names")
+                }
                 if (collision || !allSafe) warnings[avatar] = "Voice collision: $names — pitch gap 0.22 नहीं बन रहा।"
                 if (genderRanked.isEmpty() && unknownRanked.isEmpty()) {
                     warnings.putIfAbsent(avatar, "${avatar.name}: इस फोन पर ${wanted.name.lowercase()} offline ${if (language == "hi") "Hindi" else "English"} आवाज़ नहीं मिली।")
