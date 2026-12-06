@@ -42,6 +42,26 @@ class FreeVoiceMatcherTest {
         assertEquals("hi-local-female", FreeVoiceMatcher.rank(voices, Avatar.NEXULA, "Ji Sir, main sun rahi hoon").first().name)
     }
 
+    @Test fun notInstalledVoicesAreNeverSelected() {
+        val voices = listOf(
+            FreeVoiceCandidate("hi-not-installed", "hi-IN", setOf("notInstalled")),
+            FreeVoiceCandidate("hi-installed", "hi-IN")
+        )
+        assertEquals("hi-installed", FreeVoiceMatcher.rank(voices, Avatar.RIYA, "नमस्ते").first().name)
+    }
+
+    @Test fun userGenderTagOverridesVoiceNameGuess() {
+        val voice = FreeVoiceCandidate("voice-female", "en-GB", taggedGender = PreferredVoiceGender.MALE)
+        assertEquals(PreferredVoiceGender.MALE, FreeVoiceMatcher.guessGender(voice))
+    }
+
+    @Test fun maleOnlyAndFemaleOnlyListsChooseMatchingGenderWhenAvailable() {
+        val male = listOf(FreeVoiceCandidate("male-en", "en-GB", setOf("male")))
+        val female = listOf(FreeVoiceCandidate("female-hi", "hi-IN", setOf("female")))
+        assertEquals("male-en", FreeVoiceMatcher.rank(male, Avatar.JARVIS, "Hello").first().name)
+        assertEquals("female-hi", FreeVoiceMatcher.rank(female, Avatar.RIYA, "नमस्ते").first().name)
+    }
+
     @Test fun networkVoicesAreNeverSelected() {
         val voices = listOf(
             FreeVoiceCandidate("hi-network", "hi-IN", requiresNetwork = true),
@@ -51,13 +71,13 @@ class FreeVoiceMatcherTest {
     }
 
     @Test fun avatarProfilesUseRequestedRateAndPitch() {
-        assertEquals(1.12f, FreeVoiceMatcher.profile(Avatar.NEXULA).pitch)
+        assertEquals(1.00f, FreeVoiceMatcher.profile(Avatar.NEXULA).pitch)
         assertEquals(1.0f, FreeVoiceMatcher.profile(Avatar.NEXULA).rate)
-        assertEquals(1.22f, FreeVoiceMatcher.profile(Avatar.RIYA).pitch)
-        assertEquals(0.98f, FreeVoiceMatcher.profile(Avatar.RIYA).rate)
-        assertEquals(0.88f, FreeVoiceMatcher.profile(Avatar.JARVIS).pitch)
+        assertEquals(1.18f, FreeVoiceMatcher.profile(Avatar.RIYA).pitch)
+        assertEquals(0.94f, FreeVoiceMatcher.profile(Avatar.RIYA).rate)
+        assertEquals(0.90f, FreeVoiceMatcher.profile(Avatar.JARVIS).pitch)
         assertEquals(0.92f, FreeVoiceMatcher.profile(Avatar.JARVIS).rate)
-        assertEquals(1.15f, FreeVoiceMatcher.profile(Avatar.FRIDAY).pitch)
+        assertEquals(1.10f, FreeVoiceMatcher.profile(Avatar.FRIDAY).pitch)
         assertEquals(1.12f, FreeVoiceMatcher.profile(Avatar.FRIDAY).rate)
         assertEquals(0.72f, FreeVoiceMatcher.profile(Avatar.ULTRON).pitch)
         assertEquals(0.85f, FreeVoiceMatcher.profile(Avatar.ULTRON).rate)
@@ -85,7 +105,7 @@ class FreeVoiceAssignmentPlannerTest {
                 if (avatar != other && a.voiceName == b.voiceName) {
                     org.junit.Assert.assertTrue(
                         "${avatar.name} and ${other.name} collide on ${a.voiceName}",
-                        kotlin.math.abs(a.pitch!! - b.pitch!!) >= 0.25f
+                        kotlin.math.abs(a.pitch!! - b.pitch!!) >= 0.22f
                     )
                 }
             }
@@ -122,7 +142,7 @@ class FreeVoiceAssignmentPlannerTest {
         org.junit.Assert.assertEquals(5, result.values.count { it.voiceName != null })
         org.junit.Assert.assertEquals(5, result.values.mapNotNull { it.voiceName }.distinct().size)
         result.values.forEach {
-            org.junit.Assert.assertTrue(it.pitch!! in 0.60f..1.40f)
+            org.junit.Assert.assertTrue(it.pitch!! in 0.65f..1.40f)
         }
     }
 
