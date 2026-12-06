@@ -75,15 +75,15 @@ class FreeVoiceMatcherTest {
             FreeVoiceCandidate("male-en-gb", "en-GB", setOf("male")),
             FreeVoiceCandidate("male-en-us", "en-US", setOf("male")),
             FreeVoiceCandidate("female-en-ie", "en-IE", setOf("female")),
-            FreeVoiceCandidate("female-hi-in", "hi-IN", setOf("female")),
-            FreeVoiceCandidate("female-en-in", "en-IN", setOf("female"))
+            FreeVoiceCandidate("female-en-in", "en-IN", setOf("female")),
+            FreeVoiceCandidate("female-en-us", "en-US", setOf("female"))
         )
         val result = FreeVoiceAssignmentPlanner.assign(voices)
         assertEquals("male-en-gb", result[Avatar.JARVIS]?.voiceName)
         assertEquals("male-en-us", result[Avatar.ULTRON]?.voiceName)
         assertEquals("female-en-ie", result[Avatar.FRIDAY]?.voiceName)
-        assertEquals("female-hi-in", result[Avatar.RIYA]?.voiceName)
-        assertEquals("female-en-in", result[Avatar.NEXULA]?.voiceName)
+        assertEquals("female-en-in", result[Avatar.RIYA]?.voiceName)
+        assertEquals("female-en-us", result[Avatar.NEXULA]?.voiceName)
         assertEquals(5, result.values.mapNotNull { it.voiceName }.distinct().size)
     }
 
