@@ -52,6 +52,8 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         ready = true
         loadAvatar(currentAvatar)
         showVoiceCollisionCard()
+        showMissingVoicePackCard()
+        voiceCheckButton.visibility = if (prefs.getBoolean("offline_voice_voice_check_done", false)) android.view.View.GONE else android.view.View.VISIBLE
     }
 
     private fun buildUi() {
@@ -67,8 +69,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("OFFLINE VOICE STUDIO", 22f, 0xFFFFD36A.toInt(), true))
         body.addView(label("हर किरदार की offline आवाज़ चुनें। Gender पहचान केवल सुझाव है; Voice Check टैग अंतिम होगा।", 13f))
-        showMissingVoiceCard(body)
-        body.addView(label("किरदार चुनें", 14f, 0xFFFFD36A.toInt(), true))
+                body.addView(label("किरदार चुनें", 14f, 0xFFFFD36A.toInt(), true))
         avatarPicker = Spinner(this)
         avatarPicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, avatars)
         body.addView(avatarPicker)
@@ -87,6 +88,13 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         body.addView(preview)
         val reset = button("Reset to profile")
         body.addView(reset)
+        voiceCheckButton = button("Voice Check — पहली बार सेटअप")
+        body.addView(voiceCheckButton)
+        offlineTestButton = button("Offline test — पाँचों किरदार")
+        body.addView(offlineTestButton)
+        offlineTestResults = label("Offline test का परिणाम यहाँ दिखेगा।", 12f)
+        body.addView(offlineTestResults)
+        body.addView(label("AI chat replies के लिए Internet चाहिए; local phone commands airplane mode में भी चल सकते हैं।", 12f, 0xFFFFD36A.toInt(), true))
         body.addView(label("Pitch", 13f, 0xFFFFD36A.toInt(), true))
         pitchValue = label("1.00", 12f)
         body.addView(pitchValue)
@@ -133,6 +141,8 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         next.setOnClickListener { previewNextVoice() }
         preview.setOnClickListener { previewSelectedVoice() }
         reset.setOnClickListener { resetProfile() }
+        voiceCheckButton.setOnClickListener { runVoiceCheck() }
+        offlineTestButton.setOnClickListener { runOfflineTest() }
         pitch.setOnSeekBarChangeListener(sliderListener(0.65f, 37) { value ->
             pitchValue.text = "%.2f".format(Locale.US, value)
         })
