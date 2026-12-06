@@ -194,7 +194,10 @@ object FreeVoiceAssignmentPlanner {
                     }
                     if (used[shareCandidate.name].orEmpty().all { kotlin.math.abs(it.second - proposed) >= 0.22f }) {
                         put(avatar, shareCandidate.name, proposed)
-                    } else warnings[avatar] = "Voice collision: ${(group.map { it.first } + avatar).distinct().joinToString { it.name }}."
+                    } else {
+                    put(avatar, shareCandidate.name, proposed)
+                    warnings[avatar] = "Voice collision: ${(group.map { it.first } + avatar).distinct().joinToString { it.name }} — pitch gap 0.22 नहीं बन रहा।"
+                }
                 } else {
                     val names = (group.map { it.first } + avatar).distinct().joinToString { it.name }
                     warnings[avatar] = "Voice collision: $names — pitch gap 0.22 नहीं बन रहा।"
@@ -207,6 +210,7 @@ object FreeVoiceAssignmentPlanner {
                     if (existing.all { kotlin.math.abs(it.second - proposed) >= 0.22f }) put(avatar, fallback.name, proposed)
                     else {
                         val names = (existing.map { it.first } + avatar).distinct().joinToString { it.name }
+                        put(avatar, fallback.name, proposed)
                         warnings[avatar] = "Voice collision: $names — pitch gap 0.22 नहीं बन रहा।"
                     }
                     warnings.putIfAbsent(avatar, "इस फोन पर ${gender(avatar).name.lowercase()} offline voice नहीं मिली।")
