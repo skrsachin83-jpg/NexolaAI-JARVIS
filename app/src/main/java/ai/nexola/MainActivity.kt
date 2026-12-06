@@ -1162,7 +1162,7 @@ speechRecognizerActive = false
                     if (token != speechCaptureToken) return@runOnUiThread
                     speechRecognizerActive = false
                     ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                    if (transcript.isNotBlank() && ai.nexola.jarvis.SttScriptGuard.isAllowed(transcript)) { sttErrorStreak = 0; sendMessage(transcript) } else { showToast("STT: " + (prefs.getString("last_stt_result", "empty") ?: "empty").take(60)); scheduleSpeechRetry() }
+                    if (transcript.isNotBlank() && ai.nexola.jarvis.SttScriptGuard.isAllowed(transcript)) { sttErrorStreak = 0; sendMessage(transcript) } else { showToast(("STT: " + (prefs.getString("last_stt_result", "empty") ?: "empty")).take(60)); scheduleSpeechRetry() }
                 }
             } catch (e: Exception) {
                 try { recorder?.stop() } catch (_: Exception) {}
