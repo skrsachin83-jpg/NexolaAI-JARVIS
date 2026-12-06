@@ -434,11 +434,16 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         val newPitch = currentPitch()
         val newRate = currentRate()
         for (other in avatars.filter { it != currentAvatar }) {
-            val otherName = prefs.getString("offline_voice_voice_name_${other}", null)
+            val otherLangKey = "${other}_${currentLanguage}"
+            val otherName = prefs.getString("offline_voice_voice_name_$otherLangKey", null)
+                ?: prefs.getString("offline_voice_auto_voice_name_$otherLangKey", null)
+                ?: prefs.getString("offline_voice_voice_name_${other}", null)
                 ?: prefs.getString("offline_voice_auto_voice_name_${other}", null)
-            val otherPitch = prefs.getFloat("offline_voice_pitch_${other}", prefs.getFloat("offline_voice_auto_pitch_${other}", Float.NaN))
+            val otherPitch = prefs.getFloat("offline_voice_pitch_$otherLangKey",
+                prefs.getFloat("offline_voice_auto_pitch_$otherLangKey",
+                    prefs.getFloat("offline_voice_pitch_${other}", prefs.getFloat("offline_voice_auto_pitch_${other}", Float.NaN))))
             if (otherName == selected.name && (otherPitch.isNaN() || kotlin.math.abs(newPitch - otherPitch) < 0.22f)) {
-                toast("ये आवाज़ किसी दूसरे किरदार जैसी है")
+                toast("Voice collision: $currentAvatar और $other — pitch gap कम-से-कम 0.22 रखें।")
                 return
             }
         }
