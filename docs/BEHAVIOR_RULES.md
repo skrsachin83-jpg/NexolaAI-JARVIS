@@ -192,3 +192,11 @@ Every speaking character retains its original personality text and TAG_RULE; one
 - [ ] Say each of Nexula, Ultron, Jarvis, Friday and Riya alone, then each name in a Hindi/English sentence; verify the intended character is selected only in an active session.
 - [ ] Confirm every displayed transcript contains only Devanagari or English (Latin) text.
 - [ ] Speak several Hindi/Hinglish sentences and confirm none produces Urdu or Telugu text.
+
+
+## V. STT diagnostics and visible failure reasons
+- Every Worker /stt response includes a short `reason` field; successful transcription returns `ok`, successful HTTP responses with no usable transcript return `empty`, and provider failures identify each failed engine and HTTP status (for example `deepgram 401; gemini 429`). Request/Worker-level failures use a short `worker <HTTP status>` reason.
+- A Deepgram HTTP 200 response with an empty transcript is not treated as success; send the same audio to the Gemini STT fallback exactly once before returning `empty` or a Gemini failure code.
+- The reason field contains no API keys, authorization headers, audio, or provider response body.
+- Android persists the latest result in `nexolaai` preferences as `last_stt_result`, displays it as “Last STT result” in Voice Settings, and shows a one-line `STT: <reason>` toast on every failed or empty transcription. Toast text is capped at 60 characters.
+- A successful non-empty transcript stores `ok`; no generic speech-recognition message may replace a provider failure reason.
