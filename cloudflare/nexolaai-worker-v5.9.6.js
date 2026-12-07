@@ -920,7 +920,7 @@ async function handleSTT(request, env, cors) {
   }
   if (!transcript) {
     if (reason==="empty" && failures.length) reason=sttReason(failures);
-    if (credential.key && !credential.valid && reason !== "gemini_cap" && (reason === "empty" || reason.startsWith("gemini "))) {
+    if (credential.key && !credential.valid && reason !== "gemini_cap" && reason !== "script") {
       reason = "deepgram key malformed";
     }
     lastSttEngine="none";
