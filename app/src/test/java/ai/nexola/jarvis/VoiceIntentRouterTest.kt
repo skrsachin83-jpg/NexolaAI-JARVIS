@@ -117,6 +117,45 @@ class VoiceIntentRouterTest {
         assertTrue(VoiceIntentRouter.route("Jarvix", sessionActive = false) is VoiceIntent.Chat)
     }
 
+    @Test fun everyObservedMisrecognitionMapsToItsCharacter() {
+        val cases = listOf(
+            "Neckla." to Avatar.NEXULA, "Nexilla" to Avatar.NEXULA, "Nexola" to Avatar.NEXULA,
+            "ای نکلاه" to Avatar.NEXULA,
+            "Altron." to Avatar.ULTRON, "oltron" to Avatar.ULTRON, "ultran" to Avatar.ULTRON,
+            "అల్ట్రాన్" to Avatar.ULTRON, "పల్ట్రాన్" to Avatar.ULTRON,
+            "ప్రైడే" to Avatar.FRIDAY, "fryday" to Avatar.FRIDAY,
+            "ریا" to Avatar.RIYA, "రియా" to Avatar.RIYA,
+            "Jarvez" to Avatar.JARVIS, "jarviz" to Avatar.JARVIS, "jarbis" to Avatar.JARVIS,
+            "جاروید" to Avatar.JARVIS, "ای جاربت" to Avatar.JARVIS
+        )
+        cases.forEach { (heard, expected) ->
+            assertEquals(heard, expected, (VoiceIntentRouter.route(heard, sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        }
+    }
+
+    @Test fun learnedAliasesAreExplicitlyConfirmedBoundedAndRemovable() {
+        VoiceIntentRouter.setLearnedAliases(emptyMap())
+        assertFalse(VoiceIntentRouter.addLearnedAlias(Avatar.NEXULA, "hello"))
+        assertFalse(VoiceIntentRouter.addLearnedAlias(Avatar.NEXULA, "Friday"))
+        assertFalse(VoiceIntentRouter.addLearnedAlias(Avatar.NEXULA, "ای نکلاه"))
+        for (index in 0 until 20) {
+            val alias = "qzxalias" + ('a' + index)
+            assertTrue(VoiceIntentRouter.addLearnedAlias(Avatar.NEXULA, alias))
+        }
+        assertFalse(VoiceIntentRouter.addLearnedAlias(Avatar.ULTRON, "qzxaliasz"))
+        assertEquals(20, VoiceIntentRouter.learnedAliases().values.sumOf { it.size })
+        assertTrue(VoiceIntentRouter.removeLearnedAlias(Avatar.NEXULA, "qzxaliasa"))
+        VoiceIntentRouter.setLearnedAliases(emptyMap())
+    }
+
+    @Test fun learnedAliasesOnlySwitchDuringAnActiveSession() {
+        VoiceIntentRouter.setLearnedAliases(emptyMap())
+        assertTrue(VoiceIntentRouter.addLearnedAlias(Avatar.RIYA, "riya-new"))
+        assertTrue(VoiceIntentRouter.route("riya new", sessionActive = false) is VoiceIntent.Chat)
+        assertEquals(Avatar.RIYA, (VoiceIntentRouter.route("riya new", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        VoiceIntentRouter.setLearnedAliases(emptyMap())
+    }
+
     @Test fun fuzzyTieAndOrdinaryWordsNeverSwitch() {
         assertTrue(VoiceIntentRouter.route("jarvix fridax", sessionActive = true) is VoiceIntent.Chat)
         assertTrue(VoiceIntentRouter.route("please open the settings today", sessionActive = true) is VoiceIntent.Chat)
