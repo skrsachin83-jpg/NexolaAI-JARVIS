@@ -365,7 +365,9 @@ async function callOpenAI(env, system, messages, heavy, meta) {
 
 /* ---------------- NVIDIA NIM ---------------- */
 async function nvidiaBudgetOk(env) {
-  return budgetOk(env, "nvidia:" + todayUtc(), Math.max(1, parseInt(env.NVIDIA_DAILY_LIMIT || "40", 10)));
+  const configuredLimit = parseInt(env.NVIDIA_DAILY_LIMIT || "40", 10);
+  const dailyLimit = Number.isFinite(configuredLimit) && configuredLimit > 0 ? configuredLimit : 40;
+  return budgetOk(env, "nvidia:" + todayUtc(), dailyLimit);
 }
 async function callNvidia(env, system, messages, heavy, meta) {
   const apiKey = String(env.NVIDIA_API_KEY || "").trim();
