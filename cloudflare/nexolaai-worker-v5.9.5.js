@@ -123,6 +123,7 @@ async function ensureSchema(env) {
       env.DB.prepare("CREATE TABLE IF NOT EXISTS rate (k TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS claude_usage (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS tts_daily_usage (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS stt_gemini_daily (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, conv_id TEXT, role TEXT NOT NULL, content TEXT NOT NULL, created INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS avatar_voice (avatar TEXT PRIMARY KEY, voice_id TEXT NOT NULL, updated INTEGER NOT NULL)"),
@@ -791,17 +792,17 @@ function geminiSttLimit(env) {
   const configured = Number.parseInt(String(env.STT_GEMINI_DAILY_LIMIT || ""),10);
   return Number.isFinite(configured) && configured >= 0 ? configured : 150;
 }
-function takeGeminiSttSlot(env) {
+async function takeGeminiSttSlot(env) {
   const day = istDayKey();
-  if (geminiSttDay !== day) { geminiSttDay=day; geminiSttCount=0; }
-  if (geminiSttCount >= geminiSttLimit(env)) return false;
-  geminiSttCount++;
-  return true;
+  const used = await bump(env, "stt_gemini_daily", "day", day);
+  geminiSttDay = day;
+  geminiSttCount = used;
+  return used <= geminiSttLimit(env);
 }
 const STT_NAME_PROMPT = "The speaker uses only Hindi, English or Hinglish. Write Hindi words in Devanagari and English words in Latin letters. NEVER output Urdu, Arabic, Telugu, Kannada, Bengali or any other script. If the audio is a short name-like word close to Nexula, Ultron, Jarvis, Friday or Riya, output exactly that name in Latin letters. Return ONLY the transcript; if no clear human speech, return exactly NO_SPEECH.";
 async function geminiTranscribe(env, mime, b64) {
   if (!env.GEMINI_API_KEY) return {ok:false,status:503,error:"Gemini key missing"};
-  if (!takeGeminiSttSlot(env)) return {ok:false,reason:"gemini_cap"};
+  if (!await takeGeminiSttSlot(env)) return {ok:false,reason:"gemini_cap"};
   const model = String(env.GEMINI_STT_MODEL || "gemini-flash-lite-latest");
   try {
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
@@ -908,6 +909,11 @@ async function handleSTT(request, env, cors) {
     }
   }
 
+  // Do not forward a low-confidence Deepgram guess if Gemini could not rescue it.
+  if (lowConfidence && engine==="deepgram") {
+    transcript=""; confidence=null; engine="none";
+    if (reason!=="gemini_cap") reason="low_confidence";
+  }
   // Script guard applies to the selected result from either provider.
   if (transcript && !hasAllowedSttScript(transcript)) {
     transcript=""; confidence=null; engine="none"; reason="script";
@@ -918,7 +924,7 @@ async function handleSTT(request, env, cors) {
     return sttResult("",null,engine,language,reason,reason==="empty"?200:502,cors);
   }
   lastSttEngine=engine;
-  return sttResult(transcript,confidence,engine,language,"ok",200,cors);
+  return sttResult(transcript,confidence,engine,language,reason,200,cors);
 }
 /* ---------------- POST /vision — Gemini image understanding ---------------- */
 async function handleVision(request, env, cors) {
