@@ -92,17 +92,25 @@ class FreeVoiceMatcherTest {
         assertEquals(true, HumanVoice.shouldAttemptCloudTts(true))
     }
 
-    @Test fun avatarProfilesUseRequestedRateAndPitch() {
-        assertEquals(1.00f, FreeVoiceMatcher.profile(Avatar.NEXULA).pitch)
-        assertEquals(1.02f, FreeVoiceMatcher.profile(Avatar.NEXULA).rate)
-        assertEquals(1.18f, FreeVoiceMatcher.profile(Avatar.RIYA).pitch)
-        assertEquals(0.94f, FreeVoiceMatcher.profile(Avatar.RIYA).rate)
-        assertEquals(0.90f, FreeVoiceMatcher.profile(Avatar.JARVIS).pitch)
-        assertEquals(0.92f, FreeVoiceMatcher.profile(Avatar.JARVIS).rate)
-        assertEquals(1.10f, FreeVoiceMatcher.profile(Avatar.FRIDAY).pitch)
-        assertEquals(1.10f, FreeVoiceMatcher.profile(Avatar.FRIDAY).rate)
-        assertEquals(0.72f, FreeVoiceMatcher.profile(Avatar.ULTRON).pitch)
-        assertEquals(0.85f, FreeVoiceMatcher.profile(Avatar.ULTRON).rate)
+    @Test fun avatarPropertiesAreTheSingleSourceForDefaultVoiceProfiles() {
+        val expected = mapOf(
+            Avatar.JARVIS to (0.90f to 0.92f),
+            Avatar.ULTRON to (0.72f to 0.85f),
+            Avatar.FRIDAY to (1.10f to 1.10f),
+            Avatar.RIYA to (1.18f to 0.94f),
+            Avatar.NEXULA to (1.00f to 1.02f)
+        )
+        expected.forEach { (avatar, values) ->
+            assertEquals(values.first, avatar.speechPitch)
+            assertEquals(values.second, avatar.speechRate)
+            val profile = FreeVoiceMatcher.profile(avatar)
+            assertEquals(avatar.speechPitch, profile.pitch)
+            assertEquals(avatar.speechRate, profile.rate)
+        }
+        assertEquals(Avatar.NEXULA.speechPitch, Avatar.DEVICE.speechPitch)
+        assertEquals(Avatar.NEXULA.speechRate, Avatar.DEVICE.speechRate)
+        assertEquals(Avatar.NEXULA.speechPitch, FreeVoiceMatcher.profile(Avatar.DEVICE).pitch)
+        assertEquals(Avatar.NEXULA.speechRate, FreeVoiceMatcher.profile(Avatar.DEVICE).rate)
     }
 }
 

@@ -54,6 +54,23 @@ class AvatarRolesTest {
         Avatar.RIYA to " ROLE: मैं बातचीत, mood और Hindi/English practice में आपकी साथी हूँ। दूसरे काम में संक्षेप में मदद करूँगी और बेहतर character का नाम बताऊँगी। मैं केवल बातचीत करती हूँ—फोन के tools नहीं चलाती; अपनी क्षमताओं या वास्तविक इंसान होने का दावा नहीं करूँगी।"
     )
 
+    @Test fun unknownLineMatchesEachCharacterAddress() {
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.JARVIS.unknownLine)
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.NEXULA.unknownLine)
+        assertEquals("बॉस, मुझे पता नहीं है।", Avatar.FRIDAY.unknownLine)
+        assertEquals("इंसान, मुझे पता नहीं है।", Avatar.ULTRON.unknownLine)
+        assertEquals("जान, मुझे पता नहीं है।", Avatar.RIYA.unknownLine)
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.DEVICE.unknownLine)
+    }
+
+    @Test fun everyAvatarIncludingDeviceHasResponseRulesAndTagRule() {
+        Avatar.values().forEach { avatar ->
+            assertTrue("${avatar.name} RESPONSE_RULES", avatar.personalityPrompt.contains("Answer directly: the first sentence is the answer"))
+            assertTrue("${avatar.name} unknownLine", avatar.personalityPrompt.contains("use this character's unknownLine exactly"))
+            assertTrue("${avatar.name} TAG_RULE", avatar.personalityPrompt.contains("Start EVERY reply with exactly one mood tag"))
+        }
+    }
+
     @Test fun everySpeakingAvatarHasRoleMetadata() {
         val speaking = listOf(Avatar.NEXULA, Avatar.JARVIS, Avatar.FRIDAY, Avatar.ULTRON, Avatar.RIYA)
         speaking.forEach { avatar ->
@@ -87,9 +104,12 @@ class AvatarRolesTest {
             val prompt = avatar.personalityPrompt
             assertTrue("${avatar.name} original prompt changed", prompt.startsWith(original))
             assertTrue("${avatar.name} TAG_RULE missing", prompt.contains("Start EVERY reply with exactly one mood tag"))
-            assertEquals(roleParagraphs.getValue(avatar), prompt.substring(original.length))
+            assertTrue("${avatar.name} ROLE paragraph changed", prompt.substring(original.length).startsWith(roleParagraphs.getValue(avatar)))
+            assertTrue("${avatar.name} RESPONSE_RULES missing", prompt.contains("Answer directly: the first sentence is the answer"))
+            assertTrue("${avatar.name} unknownLine instruction missing", prompt.contains("use this character's unknownLine exactly"))
             assertTrue("${avatar.name} ROLE paragraph too long", roleParagraphs.getValue(avatar).trim().split(Regex("\\s+")).size <= 70)
             assertFalse("${avatar.name} prompt has trailing content", prompt.endsWith(" "))
         }
     }
 }
+
