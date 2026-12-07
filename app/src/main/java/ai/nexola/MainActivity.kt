@@ -1338,7 +1338,7 @@ speechRecognizerActive = false
 
     private fun warnQuietVoiceOnce() {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastQuietWarningAt >= 10_000L) {
+        if (lastQuietWarningAt == 0L || now - lastQuietWarningAt >= 10_000L) {
             lastQuietWarningAt = now
             showToast("आवाज़ बहुत धीमी है")
         }
@@ -1346,7 +1346,7 @@ speechRecognizerActive = false
 
     private fun requestRepeatPromptOnce() {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastRepeatPromptAt < 10_000L) return
+        if (lastRepeatPromptAt != 0L && now - lastRepeatPromptAt < 10_000L) return
         lastRepeatPromptAt = now
         listenAfterSpeech = voiceSession || wakeConversation
         speakText("सर, दोबारा बोलिए", selectedAvatar(), quick = true)
