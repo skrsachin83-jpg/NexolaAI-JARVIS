@@ -519,6 +519,39 @@ async function handleChat(request, env, cors, ctx) {
     return json({ error: "AI सेवा अभी उपलब्ध नहीं है। थोड़ी देर बाद कोशिश करें।" + reason }, 503, cors);
   }
 
+  // Selective cross-provider verification: only for high-impact or explicitly complex work.
+  // Never call a second provider for ordinary conversation.
+  const verificationNeeded =
+    /security|सुरक्षा|authentication|authorization|database migration|production deploy|डेटा मिटा|delete.*data|payment|भुगतान|medical|चिकित्सा|legal|कानूनी|financial|वित्तीय|architecture|आर्किटेक्चर|complex code|जटिल कोड/i.test(last) ||
+    (last.length > 1400 && HEAVY_ROUTES.includes(output.route));
+  let verification = { checked: false, engine: "" };
+  if (verificationNeeded) {
+    const verifier = output.engine !== "claude" && (env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY)
+      ? "claude"
+      : output.engine !== "nvidia" && env.NVIDIA_API_KEY
+        ? "nvidia"
+        : "";
+    if (verifier) {
+      try {
+        const verifyMeta = {};
+        const verifyMessages = [
+          { role: "user", content:
+            "Independently audit the draft answer below for factual errors, unsafe instructions, missing caveats, and contradictions. If it is sound, return it unchanged. If not, return a corrected concise answer. Do not invent facts.\n\nUSER QUESTION:\n" +
+            last.slice(0, 5000) + "\n\nDRAFT ANSWER:\n" + output.reply.slice(0, 7000)
+          }
+        ];
+        const verifySystem = "You are a strict answer auditor. Preserve the requested language and character tone, but prioritize correctness and safety.";
+        const revised = verifier === "claude"
+          ? await callClaude(env, verifySystem, verifyMessages, true, verifyMeta)
+          : await callNvidia(env, verifySystem, verifyMessages, true, verifyMeta);
+        if (revised && revised.length <= 8000) output.reply = revised;
+        verification = { checked: true, engine: verifier, model: verifyMeta.model || "" };
+      } catch (e) {
+        console.error("selective verification failed:", verifier, scrub(e?.message));
+      }
+    }
+  }
+
   const aiDone = Date.now();
   const now = Date.now();
   const save = env.DB.batch([
@@ -530,7 +563,7 @@ async function handleChat(request, env, cors, ctx) {
   if (ctx?.waitUntil) ctx.waitUntil(save); else await save;
 
   return json({
-    reply: output.reply, engine: output.engine, model: output.model, route: output.route, avatar,
+    reply: output.reply, engine: output.engine, model: output.model, route: output.route, avatar, verification,
     timing: { prep: prepDone - started, ai: aiDone - prepDone, total: Date.now() - started },
     sources: sources.map(s => ({ title: s.title, url: s.url }))
   }, 200, cors);
