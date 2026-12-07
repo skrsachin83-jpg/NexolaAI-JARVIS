@@ -681,9 +681,10 @@ class MainActivity : Activity() {
     private fun sendMessage(raw: String, allowLocalCommands: Boolean = true) {
         val message = raw.trim()
 
+        val fromVoiceInput = lastInputWasVoice
+        lastInputWasVoice = false
         if (message.isEmpty() || isSending) return
-        if (lastInputWasVoice) {
-            lastInputWasVoice = false
+        if (fromVoiceInput) {
             val routed = ai.nexola.jarvis.VoiceIntentRouter.route(message, sessionActive = true)
             if (message.split(Regex("\\s+")).size <= 3 &&
                 routed is ai.nexola.jarvis.VoiceIntent.Chat &&
@@ -1419,7 +1420,7 @@ speechRecognizerActive = false
                 saveLastSttResult(reason)
                 throw IllegalStateException("STT: $reason")
             }
-            if (text.isBlank() || json.optString("rejected") == "script" || !ai.nexola.jarvis.SttScriptGuard.isAllowed(text)) {
+            if (reason != "ok" || text.isBlank() || json.optString("rejected") == "script" || !ai.nexola.jarvis.SttScriptGuard.isAllowed(text)) {
                 if (reason == "ok") reason = "empty"
                 saveLastSttResult(reason)
                 return ""
