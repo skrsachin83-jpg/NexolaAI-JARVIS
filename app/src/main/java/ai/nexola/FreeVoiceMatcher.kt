@@ -28,12 +28,15 @@ data class FreeVoiceCandidate(
 object FreeVoiceMatcher {
     fun profile(avatar: Avatar, language: String? = null): AvatarFreeVoiceProfile {
         val lang = language ?: "en"
-        val gender = if (avatar == Avatar.JARVIS || avatar == Avatar.ULTRON) PreferredVoiceGender.MALE else PreferredVoiceGender.FEMALE
+        val rulebookAvatar = ai.nexola.jarvis.Avatar.valueOf(avatar.name)
+        val gender = if (rulebookAvatar == ai.nexola.jarvis.Avatar.JARVIS ||
+            rulebookAvatar == ai.nexola.jarvis.Avatar.ULTRON
+        ) PreferredVoiceGender.MALE else PreferredVoiceGender.FEMALE
         return AvatarFreeVoiceProfile(
             gender,
             lang,
-            avatar.speechPitch.coerceIn(0.65f, 1.40f),
-            avatar.speechRate.coerceIn(0.80f, 1.20f)
+            rulebookAvatar.speechPitch.coerceIn(0.65f, 1.40f),
+            rulebookAvatar.speechRate.coerceIn(0.80f, 1.20f)
         )
     }
 
@@ -138,7 +141,6 @@ object FreeVoiceAssignmentPlanner {
             Avatar.NEXULA -> 0.92f
             Avatar.FRIDAY -> 1.15f
             Avatar.RIYA -> 1.40f
-            Avatar.DEVICE -> 0.92f
         }
         fun put(avatar: Avatar, name: String, pitch: Float) {
             val safe = pitch.coerceIn(0.65f, 1.40f)

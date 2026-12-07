@@ -1,5 +1,6 @@
 package ai.nexola
 
+import ai.nexola.jarvis.Avatar as RulebookAvatar
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -101,16 +102,15 @@ class FreeVoiceMatcherTest {
             Avatar.NEXULA to (1.00f to 1.02f)
         )
         expected.forEach { (avatar, values) ->
-            assertEquals(values.first, avatar.speechPitch)
-            assertEquals(values.second, avatar.speechRate)
+            val canonical = RulebookAvatar.valueOf(avatar.name)
+            assertEquals(values.first, canonical.speechPitch)
+            assertEquals(values.second, canonical.speechRate)
             val profile = FreeVoiceMatcher.profile(avatar)
-            assertEquals(avatar.speechPitch, profile.pitch)
-            assertEquals(avatar.speechRate, profile.rate)
+            assertEquals(canonical.speechPitch, profile.pitch)
+            assertEquals(canonical.speechRate, profile.rate)
         }
-        assertEquals(Avatar.NEXULA.speechPitch, Avatar.DEVICE.speechPitch)
-        assertEquals(Avatar.NEXULA.speechRate, Avatar.DEVICE.speechRate)
-        assertEquals(Avatar.NEXULA.speechPitch, FreeVoiceMatcher.profile(Avatar.DEVICE).pitch)
-        assertEquals(Avatar.NEXULA.speechRate, FreeVoiceMatcher.profile(Avatar.DEVICE).rate)
+        assertEquals(RulebookAvatar.NEXULA.speechPitch, RulebookAvatar.DEVICE.speechPitch)
+        assertEquals(RulebookAvatar.NEXULA.speechRate, RulebookAvatar.DEVICE.speechRate)
     }
 }
 
