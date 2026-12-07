@@ -170,7 +170,7 @@ class MainActivity : Activity() {
         super.onResume()
         activityResumed = true
         WakeWordService.uiAttached = true
-        if (prefs.getBoolean("shake_wake_enabled", false)) shakeDetector.start() else shakeDetector.stop()
+        shakeDetector.stop()
         // If Android reclaimed the process/service while the user had explicitly enabled
         // Wake Word, restart it from this visible Activity. Never auto-enable it otherwise.
         if (wakeEnabled && !WakeWordService.isActive() &&
@@ -653,7 +653,9 @@ class MainActivity : Activity() {
     }
 
     private fun onWakeDetected(avatarId: String = "NEXULA", fromShake: Boolean = false, source: ai.nexola.jarvis.CallSource = ai.nexola.jarvis.CallSource.WAKE_WORD) {
-        if (source == ai.nexola.jarvis.CallSource.WAKE_WORD && !wakeEnabled && !(fromShake && prefs.getBoolean("shake_wake_enabled", false))) return
+        // No shake/accidental activation: only a detected spoken call or explicit in-app call.
+        if (fromShake) return
+        if (source == ai.nexola.jarvis.CallSource.WAKE_WORD && !wakeEnabled) return
 
         // The detector released its mic and wake lock; retain CPU-awake state for the reply/listen cycle.
         WakeWordService.pause(this)
