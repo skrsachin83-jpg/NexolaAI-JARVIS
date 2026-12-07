@@ -63,16 +63,36 @@ class AvatarRolesTest {
         }
     }
 
-    @Test fun toolSetsMatchPhaseOneRolesExactly() {
+    @Test fun toolSetsMatchSpecialistRolesExactly() {
         val all = ToolId.values().toSet()
         assertEquals(all, Avatar.NEXULA.allowedTools)
-        assertEquals(all, Avatar.JARVIS.allowedTools)
         assertEquals(
-            setOf(ToolId.SET_TIMER, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME, ToolId.YOUTUBE_SEARCH, ToolId.WEB_SEARCH),
+            setOf(
+                ToolId.SET_TIMER, ToolId.SET_ALARM, ToolId.OPEN_APP, ToolId.FLASHLIGHT,
+                ToolId.VOLUME, ToolId.CALENDAR_READ, ToolId.CALENDAR_WRITE,
+                ToolId.MEMORY_SAVE, ToolId.MEMORY_DELETE, ToolId.DIAL,
+                ToolId.SMS_COMPOSE, ToolId.BATTERY_READ, ToolId.MEETING_NOTES,
+                ToolId.DEVICE_SETTINGS
+            ),
+            Avatar.JARVIS.allowedTools
+        )
+        assertEquals(
+            setOf(
+                ToolId.SET_TIMER, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME,
+                ToolId.YOUTUBE_SEARCH, ToolId.WEB_SEARCH, ToolId.WEATHER_SEARCH
+            ),
             Avatar.FRIDAY.allowedTools
         )
-        assertTrue(Avatar.ULTRON.allowedTools.isEmpty())
+        assertEquals(setOf(ToolId.FILE_ANALYSIS), Avatar.ULTRON.allowedTools)
         assertTrue(Avatar.RIYA.allowedTools.isEmpty())
+    }
+
+    @Test fun avatarAccentColorsStayDistinctAndMatchRoles() {
+        assertEquals(0xFF168BFF.toInt(), Avatar.JARVIS.baseColor)
+        assertEquals(0xFFFF9A3D.toInt(), Avatar.FRIDAY.baseColor)
+        assertEquals(0xFFFF3B4E.toInt(), Avatar.ULTRON.baseColor)
+        assertEquals(0xFF8B5CFF.toInt(), Avatar.NEXULA.baseColor)
+        assertEquals(0xFFFFA6CF.toInt(), Avatar.RIYA.baseColor)
     }
 
     @Test fun deviceMetadataMapsToNexula() {
