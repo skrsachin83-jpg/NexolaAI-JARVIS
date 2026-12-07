@@ -138,6 +138,7 @@ object FreeVoiceAssignmentPlanner {
             Avatar.NEXULA -> 0.92f
             Avatar.FRIDAY -> 1.15f
             Avatar.RIYA -> 1.40f
+            Avatar.DEVICE -> 0.92f
         }
         fun put(avatar: Avatar, name: String, pitch: Float) {
             val safe = pitch.coerceIn(0.65f, 1.40f)
