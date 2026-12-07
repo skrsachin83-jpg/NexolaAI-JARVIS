@@ -43,7 +43,7 @@ enum class Avatar(
 ) {
     JARVIS(
         displayName = "Jarvis",
-        baseColor = 0xFF38D6F5.toInt(),
+        baseColor = 0xFF168BFF.toInt(),
         rotation = 0.14f,
         breathSeconds = 4.6f,
         spiky = false,
@@ -67,11 +67,11 @@ enum class Avatar(
         roleTitle = "निजी सचिव",
         strengths = listOf("कैलेंडर पढ़ना", "अलार्म और टाइमर", "मेमोरी व दैनिक ब्रीफ"),
         engineTier = EngineTier.BALANCED,
-        allowedTools = ToolId.values().toSet()
+        allowedTools = setOf(ToolId.SET_TIMER, ToolId.SET_ALARM, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME, ToolId.CALENDAR_READ, ToolId.MEMORY_SAVE, ToolId.MEMORY_DELETE, ToolId.DIAL, ToolId.SMS_COMPOSE)
     ),
     NEXULA(
         displayName = "Nexula",
-        baseColor = 0xFF168BFF.toInt(),
+        baseColor = 0xFF8B5CFF.toInt(),
         rotation = 0.16f,
         breathSeconds = 4.1f,
         spiky = false,
@@ -91,7 +91,7 @@ enum class Avatar(
     ),
     FRIDAY(
         displayName = "Friday",
-        baseColor = 0xFF83F1FF.toInt(),
+        baseColor = 0xFFFF9A3D.toInt(),
         rotation = 0.18f,
         breathSeconds = 3.4f,
         spiky = false,
