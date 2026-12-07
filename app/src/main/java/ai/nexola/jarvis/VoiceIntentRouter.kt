@@ -86,7 +86,13 @@ object VoiceIntentRouter {
     private val commonWords = setOf(
         "hello", "hi", "hey", "how are you", "how are", "thank you", "thanks", "yes", "no",
         "okay", "ok", "please", "good morning", "good night", "stop", "cancel", "help",
-        "नमस्ते", "हैलो", "धन्यवाद", "शुक्रिया", "हाँ", "नहीं", "ठीक है"
+        "नमस्ते", "हैलो", "धन्यवाद", "शुक्रिया", "हाँ", "नहीं", "ठीक है",
+        "today", "tomorrow", "weather", "news", "time", "music", "play", "open",
+        "search", "settings", "phone", "start", "stop", "please", "okay sir",
+        "yes sir", "no sir", "hello there", "what is this", "what's up",
+        "good afternoon", "good evening", "good morning sir", "good night sir",
+        "आज", "कल", "मौसम", "समाचार", "समय", "संगीत", "चलाओ", "खोलो", "खोजो",
+        "सेटिंग", "फोन", "शुरू", "बंद", "कृपया", "जी सर", "हाँ सर", "नहीं सर"
     )
 
     fun setLearnedAliases(values: Map<Avatar, List<String>>) {
@@ -106,7 +112,7 @@ object VoiceIntentRouter {
         val alias = normalize(raw)
         if (alias.isBlank() || alias.length > 40 || alias.split(Regex("\\s+")).size > 3) return false
         if (!SttScriptGuard.isAllowed(alias) || Regex("[^\\p{L}\\p{M}\\s]").containsMatchIn(alias)) return false
-        if (alias in commonWords) return false
+        if (alias in commonWords || fuzzyMatches(alias).isNotEmpty()) return false
         if (Avatar.values().any { other ->
                 other != avatar && (other.triggers.any { normalize(it) == alias } ||
                     observedAliases[other].orEmpty().any { normalize(it) == alias } ||
@@ -173,12 +179,8 @@ object VoiceIntentRouter {
 
         val exactAvatars = matches.map { it.first }.distinct()
         val fuzzy = if (words <= 3) fuzzyMatches(t) else emptySet()
-        val selected = when {
-            exactAvatars.size == 1 -> exactAvatars.single()
-            exactAvatars.size > 1 -> null
-            fuzzy.size == 1 -> fuzzy.single()
-            else -> null
-        }
+        val allCandidates = (exactAvatars + fuzzy).toSet()
+        val selected = allCandidates.singleOrNull()
         if (selected != null && sessionActive && OrbBehaviorPolicy.canSwitchCharacter(true, explicitlyNamed = true, requested = selected)) {
             return VoiceIntent.SwitchAvatar(selected)
         }
