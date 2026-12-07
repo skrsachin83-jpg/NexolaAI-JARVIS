@@ -1368,7 +1368,9 @@ export default {
     } catch (e) {
       console.error("worker error:", e?.stack || e);
       const detail = env.HIDE_ERRORS === "1" ? "" : " [" + scrub(e?.message) + "]";
-      return json(url.pathname === "/stt" ? { error: "Server error" + detail, reason: "worker 500" } : { error: "Server error" + detail }, 500, cors);
+      return url.pathname === "/stt"
+        ? json({ text:"", confidence:null, engine:"none", language:"hi", reason:"worker 500", error:"Server error" + detail }, 500, cors)
+        : json({ error: "Server error" + detail }, 500, cors);
     }
   }
 };
