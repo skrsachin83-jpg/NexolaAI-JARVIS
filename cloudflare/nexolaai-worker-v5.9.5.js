@@ -781,8 +781,8 @@ function sttReason(parts) {
   const reason = parts.filter(Boolean).join("; ").slice(0, 80);
   return reason || "empty";
 }
-function sttResult(text, confidence, engine, language, reason, status = 200) {
-  return json({text:text || "",confidence:Number.isFinite(confidence)?confidence:null,engine:engine||"none",language:language||"hi",reason},status);
+function sttResult(text, confidence, engine, language, reason, status = 200, cors = {}) {
+  return json({text:text || "",confidence:Number.isFinite(confidence)?confidence:null,engine:engine||"none",language:language||"hi",reason},status,cors);
 }
 function istDayKey() {
   return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -845,7 +845,7 @@ async function handleSTT(request, env, cors) {
   const body=parsed.body||{};
   const requested=body.language==="en"?"en":"hi";
   const language=env.DEEPGRAM_LANG?String(env.DEEPGRAM_LANG).replace(/[^\w-]/g,"").slice(0,12):requested;
-  const fail=(reason,status=502,engine="none")=>sttResult("",null,engine,language,reason,status);
+  const fail=(reason,status=502,engine="none")=>sttResult("",null,engine,language,reason,status,cors);
   const mime=String(body.mimeType||"audio/webm").split(";")[0].trim().toLowerCase();
   if(!/^audio\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|flac)$/.test(mime))return fail("worker 415",415);
   const b64=String(body.audio||"").replace(/^data:[^,]*,/,"");
@@ -881,8 +881,8 @@ async function handleSTT(request, env, cors) {
   const lowConfidence=!!dgText && dgWords<=3 && dg.confidence!=null && dg.confidence<0.45;
   const unsupportedDeepgram=!!dgText && !hasAllowedSttScript(dgText);
   const shouldFallback=deepgramUnavailable || !dgText || lowConfidence || unsupportedDeepgram || !!(dg && !dg.ok);
-  if (dgText && !unsupportedDeepgram && !lowConfidence) {
-    transcript=dgText; confidence=dg.confidence; engine="deepgram"; reason="ok";
+  if (dgText && !unsupportedDeepgram) {
+    transcript=dgText; confidence=dg.confidence; engine="deepgram"; reason=lowConfidence?"low_confidence":"ok";
   }
 
   if (shouldFallback) {
@@ -915,10 +915,10 @@ async function handleSTT(request, env, cors) {
   if (!transcript) {
     if (reason==="empty" && failures.length) reason=sttReason(failures);
     lastSttEngine="none";
-    return sttResult("",null,engine,language,reason,reason==="empty"?200:502);
+    return sttResult("",null,engine,language,reason,reason==="empty"?200:502,cors);
   }
   lastSttEngine=engine;
-  return sttResult(transcript,confidence,engine,language,"ok",200);
+  return sttResult(transcript,confidence,engine,language,"ok",200,cors);
 }
 /* ---------------- POST /vision — Gemini image understanding ---------------- */
 async function handleVision(request, env, cors) {
