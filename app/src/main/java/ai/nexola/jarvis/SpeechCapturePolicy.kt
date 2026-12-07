@@ -43,5 +43,28 @@ object AdaptiveSpeechGate {
         return sqrt(sum / minOf(count, samples.size))
     }
 
+    /** Count speech-like 10 ms frames in a pre-roll window without counting its ambient gaps. */
+    fun activeSampleCount(samples: ShortArray, threshold: Double, frameSamples: Int = SAMPLE_RATE / 100): Int {
+        require(frameSamples > 0)
+        var start = 0
+        var active = 0
+        while (start < samples.size) {
+            val end = minOf(start + frameSamples, samples.size)
+            if (rmsRange(samples, start, end) >= threshold) active += end - start
+            start = end
+        }
+        return active
+    }
+
+    private fun rmsRange(samples: ShortArray, start: Int, end: Int): Double {
+        if (end <= start) return 0.0
+        var sum = 0.0
+        for (i in start until end) {
+            val value = samples[i].toDouble()
+            sum += value * value
+        }
+        return sqrt(sum / (end - start))
+    }
+
     fun minimumSpeechSamples(): Int = SAMPLE_RATE * MIN_SPEECH_MS / 1_000
 }
