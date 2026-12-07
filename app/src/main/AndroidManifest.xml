@@ -55,7 +55,7 @@
             android:excludeFromRecents="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+            android:theme="@style/TransparentVoiceLockTheme" />
 
         <activity
             android:name=".WakeWordSettingsActivity"
