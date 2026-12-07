@@ -60,6 +60,7 @@ class MainActivity : Activity() {
         private const val REQUEST_FILE = 705
         private const val REQUEST_MEETING_AUDIO = 708
         private const val REQUEST_MEETING_NOTIFICATIONS = 709
+        private const val REQUEST_RIYA_NOTIFICATIONS = 710
     }
 
     private val api = "https://nexolaai.skrsachin83.workers.dev"
@@ -2110,6 +2111,7 @@ speechRecognizerActive = false
                 openProviderStatus()
             }
 
+            "RIYA_CHECK_INS" -> showRiyaCheckInSettings()
             "CHAT_HISTORY" -> showChatHistory()
             "MEMORY_SETTINGS" -> showMemorySettings()
 
@@ -2134,6 +2136,31 @@ speechRecognizerActive = false
 
             else -> showToast("यह विकल्प अभी उपलब्ध नहीं है।")
         }
+    }
+
+    private fun showRiyaCheckInSettings() {
+        val enabled = RiyaCheckInScheduler.isEnabled(this)
+        AlertDialog.Builder(this)
+            .setTitle("RIYA gentle check-ins")
+            .setMessage(
+                if (enabled) "RIYA के daily check-in notifications चालू हैं। इन्हें बंद करना चाहते हैं?"
+                else "RIYA कभी-कभी एक शांत notification भेजकर आपका हाल पूछेगी। यह केवल notification है—microphone, orb या background AI नहीं चलेगा।"
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(if (enabled) "बंद करें" else "अनुमति दें") { _, _ ->
+                if (enabled) {
+                    RiyaCheckInScheduler.disable(this)
+                    showToast("RIYA check-ins बंद कर दिए गए।")
+                } else if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_RIYA_NOTIFICATIONS)
+                } else {
+                    RiyaCheckInScheduler.enable(this)
+                    showToast("RIYA check-ins चालू हैं।")
+                }
+            }
+            .show()
     }
 
     private fun showChatHistory() {
@@ -2604,6 +2631,16 @@ speechRecognizerActive = false
                 prefs.edit().putBoolean("wake_enabled", false).apply()
                 homeView?.setWakeWordEnabled(false)
                 showToast("Wake Word के लिए persistent notification permission आवश्यक है।")
+            }
+            return
+        }
+
+        if (requestCode == REQUEST_RIYA_NOTIFICATIONS) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                RiyaCheckInScheduler.enable(this)
+                showToast("RIYA check-ins चालू हैं।")
+            } else {
+                showToast("Notification अनुमति नहीं मिली; RIYA check-ins चालू नहीं हुए।")
             }
             return
         }
