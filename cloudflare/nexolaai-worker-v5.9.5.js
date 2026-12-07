@@ -1294,7 +1294,7 @@ function statusPayload(env) {
     voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES), deviceUses: "nexula" },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
     endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/document"],
-    stt: { engine: lastSttEngine, deepgramBlocked: Date.now() < deepgramBlockedUntil, geminiFallbacksToday: geminiSttDay === istDayKey() ? geminiSttCount : 0, geminiDailyLimit: geminiSttLimit(env) },
+    stt: { engine: lastSttEngine, deepgramBlocked: Date.now() < deepgramBlockedUntil, geminiDailyLimit: geminiSttLimit(env) },
     deepgramKeyFormat: deepgramApiKey(env).valid ? "ok" : "malformed",
     configured: {
       origin: allowedOrigins(env).length > 0,
