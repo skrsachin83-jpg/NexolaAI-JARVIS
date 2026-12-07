@@ -55,10 +55,12 @@ object VoiceIntentRouter {
 
     private fun fuzzyMatches(text: String): Set<Avatar> {
         val names = mapOf("nexula" to Avatar.NEXULA, "ultron" to Avatar.ULTRON, "jarvis" to Avatar.JARVIS, "friday" to Avatar.FRIDAY, "riya" to Avatar.RIYA)
-        val candidates = text.split(Regex("\\s+")).filter { it.matches(Regex("[a-z]+")) }.flatMap { token ->
+        val candidates = text.split(Regex("\\s+")).filter { it.matches(Regex("[a-z]+")) }.flatMap { rawToken ->
+            val token = normalizeLatinToken(rawToken)
             names.mapNotNull { (name, avatar) ->
-                val distance = editDistance(token, name)
-                if (distance in 1..(if (name.length >= 7) 2 else 1)) avatar to distance else null
+                val target = normalizeLatinToken(name)
+                val distance = editDistance(token, target)
+                if (distance in 1..(if (target.length >= 7) 2 else 1)) avatar to distance else null
             }
         }
         if (candidates.isEmpty()) return emptySet()
@@ -73,6 +75,71 @@ object VoiceIntentRouter {
         return Regex("(^|\\s)" + Regex.escape(key) + "($|\\s)", ci).containsMatchIn(text)
     }
 
+    private val observedAliases = mapOf(
+        Avatar.NEXULA to listOf("neckla", "nexola", "nexilla", "नेक्सोला", "नेक्सिला", "ای نکلاه", "مکثولا"),
+        Avatar.ULTRON to listOf("altron", "oltron", "ultran", "ऑल्ट्रॉन", "अलट्रॉन", "అల్ట్రాన్", "పల్ట్రాన్"),
+        Avatar.JARVIS to listOf("jarvez", "jarviz", "jarbis", "जरविस", "جاروید", "ای جاربت", "جاربیس", "ఏ జార్బీస్"),
+        Avatar.FRIDAY to listOf("fryday", "फ्राईडे", "फ्रायडे", "ప్రైడే"),
+        Avatar.RIYA to listOf("reya", "रीया", "ریا", "రియా")
+    )
+    private val learned = linkedMapOf<Avatar, LinkedHashSet<String>>()
+    private val commonWords = setOf(
+        "hello", "hi", "hey", "how are you", "how are", "thank you", "thanks", "yes", "no",
+        "okay", "ok", "please", "good morning", "good night", "stop", "cancel", "help",
+        "नमस्ते", "हैलो", "धन्यवाद", "शुक्रिया", "हाँ", "नहीं", "ठीक है"
+    )
+
+    fun setLearnedAliases(values: Map<Avatar, List<String>>) {
+        learned.clear()
+        values.forEach { (avatar, aliases) -> aliases.forEach { addLearnedAlias(avatar, it) } }
+    }
+
+    fun learnedAliases(): Map<Avatar, List<String>> = learned.mapValues { it.value.toList() }
+
+    fun removeLearnedAlias(avatar: Avatar, alias: String): Boolean {
+        val removed = learned[avatar]?.remove(normalize(alias)) ?: false
+        if (learned[avatar].isNullOrEmpty()) learned.remove(avatar)
+        return removed
+    }
+
+    fun addLearnedAlias(avatar: Avatar, raw: String): Boolean {
+        val alias = normalize(raw)
+        if (alias.isBlank() || alias.length > 40 || alias.split(Regex("\\s+")).size > 3) return false
+        if (!SttScriptGuard.isAllowed(alias) || Regex("[^\\p{L}\\p{M}\\s]").containsMatchIn(alias)) return false
+        if (alias in commonWords) return false
+        if (Avatar.values().any { other ->
+                other != avatar && (other.triggers.any { normalize(it) == alias } ||
+                    observedAliases[other].orEmpty().any { normalize(it) == alias } ||
+                    learned[other].orEmpty().contains(alias))
+            }) return false
+        if (Avatar.values().any { other ->
+                other.triggers.any { normalize(it) == alias } ||
+                    observedAliases[other].orEmpty().any { normalize(it) == alias }
+            }) return false
+        if (learned.values.sumOf { it.size } >= 20 && learned[avatar]?.contains(alias) != true) return false
+        val own = learned.getOrPut(avatar) { linkedSetOf() }
+        if (own.contains(alias)) return false
+        own += alias
+        return true
+    }
+
+    fun isLearnableCandidate(raw: String): Boolean {
+        val alias = normalize(raw)
+        if (alias.isBlank() || alias.length > 40 || alias.split(Regex("\\s+")).size > 3) return false
+        if (!SttScriptGuard.isAllowed(alias) || Regex("[^\\p{L}\\p{M}\\s]").containsMatchIn(alias)) return false
+        if (alias in commonWords) return false
+        if (Avatar.values().any { avatar ->
+                avatar.triggers.any { normalize(it) == alias } ||
+                    observedAliases[avatar].orEmpty().any { normalize(it) == alias } ||
+                    learned[avatar].orEmpty().contains(alias)
+            }) return false
+        return fuzzyMatches(alias).isEmpty()
+    }
+
+    private fun normalizeLatinToken(value: String): String =
+        value.lowercase(Locale.ROOT).replace("x", "ks")
+            .replace(Regex("(.)\\1+")) { it.groupValues[1] }
+
     fun route(raw: String, sessionActive: Boolean = false): VoiceIntent {
         val t = normalize(raw)
         if (t.isEmpty()) return VoiceIntent.Chat(raw.trim())
@@ -80,7 +147,8 @@ object VoiceIntentRouter {
         val words = t.split(Regex("\\s+")).size
         // Longest aliases first, then the exact spoken name / natural activation phrase.
         val matches = Avatar.values().mapNotNull { avatar ->
-            val alias = avatar.triggers.sortedByDescending { normalize(it).length }
+            val aliases = avatar.triggers + observedAliases[avatar].orEmpty() + learned[avatar].orEmpty()
+            val alias = aliases.sortedByDescending { normalize(it).length }
                 .firstOrNull { containsAlias(t, it) }
             if (alias == null) null else avatar to alias
         }.sortedByDescending { normalize(it.second).length }
@@ -104,7 +172,7 @@ object VoiceIntentRouter {
         }
 
         val exactAvatars = matches.map { it.first }.distinct()
-        val fuzzy = fuzzyMatches(t)
+        val fuzzy = if (words <= 3) fuzzyMatches(t) else emptySet()
         val selected = when {
             exactAvatars.size == 1 -> exactAvatars.single()
             exactAvatars.size > 1 -> null
