@@ -798,7 +798,7 @@ async function geminiTranscribe(env, mime, b64, retry = false) {
   } catch(e) { return {ok:false,status:502,error:"Gemini-STT "+scrub(e?.message)}; }
 }
 function deepgramApiKey(env) {
-  const key = String(env.DEEPGRAM_API_KEY || "").trim();
+  const key = env.DEEPGRAM_API_KEY == null ? "" : String(env.DEEPGRAM_API_KEY).trim();
   // Deepgram tokens must be printable, non-space ASCII. Never include the value in diagnostics.
   return { key, valid: /^[\x21-\x7E]+$/.test(key) };
 }
