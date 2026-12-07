@@ -1434,7 +1434,7 @@ speechRecognizerActive = false
                 saveLastSttResult(reason)
                 throw IllegalStateException("STT: $reason")
             }
-            if (reason != "ok" || text.isBlank() || json.optString("rejected") == "script" || !ai.nexola.jarvis.SttScriptGuard.isAllowed(text)) {
+            if (!ai.nexola.jarvis.SttResponsePolicy.shouldForward(reason, text) || json.optString("rejected") == "script") {
                 if (reason == "ok") reason = "empty"
                 saveLastSttResult(reason)
                 return ""
