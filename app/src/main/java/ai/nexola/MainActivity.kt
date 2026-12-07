@@ -100,6 +100,9 @@ class MainActivity : Activity() {
     @Volatile private var lastSttReasonText = "Not tested"
     @Volatile private var lastClipLengthMs = 0L
     private var lastQuietWarningAt = 0L
+    private var pendingAliasCandidate: String? = null
+    private var pendingAliasCandidateAt = 0L
+    @Volatile private var lastInputWasVoice = false
     @Volatile private var lastTtsEndAt = 0L
     private var lastVoiceErrorDialogAt = 0L
     private var bargeInCommandHandled = false
@@ -205,6 +208,7 @@ class MainActivity : Activity() {
         window.decorView.isHapticFeedbackEnabled = false
 
         smartCore = SmartCore(this)
+        loadLearnedAliases()
         phoneControl = PhoneControl(this)
         appDiscovery = AppDiscovery(this)
         deviceActions = NexulaDeviceActions(this, appDiscovery, phoneControl)
@@ -678,6 +682,17 @@ class MainActivity : Activity() {
         val message = raw.trim()
 
         if (message.isEmpty() || isSending) return
+        if (lastInputWasVoice) {
+            lastInputWasVoice = false
+            val routed = ai.nexola.jarvis.VoiceIntentRouter.route(message, sessionActive = true)
+            if (message.split(Regex("\\s+")).size <= 3 &&
+                routed is ai.nexola.jarvis.VoiceIntent.Chat &&
+                ai.nexola.jarvis.VoiceIntentRouter.isLearnableCandidate(message)
+            ) {
+                pendingAliasCandidate = message
+                pendingAliasCandidateAt = SystemClock.elapsedRealtime()
+            }
+        }
         if (ai.nexola.jarvis.OrbBehaviorPolicy.shouldInterrupt(ai.nexola.jarvis.OrbStateHolder.snap.state, true)) {
             listenAfterSpeech = false
             ttsSpeaking = false
@@ -1281,6 +1296,7 @@ speechRecognizerActive = false
                         speechHandler.postDelayed({ if (micTestMode) startSpeech() }, 250L)
                     } else if (transcript.isNotBlank() && ai.nexola.jarvis.SttScriptGuard.isAllowed(transcript)) {
                         sttErrorStreak = 0
+                        lastInputWasVoice = true
                         sendMessage(transcript)
                     } else {
                         showToast(("STT: " + (prefs.getString("last_stt_result", "empty") ?: "empty")).take(60))
@@ -2181,6 +2197,7 @@ speechRecognizerActive = false
             .setTitle("अपना Avatar चुनें")
             .setSingleChoiceItems(labels, current) { dialog, which ->
                 val selected = avatars[which]
+                learnPendingAliasForAvatar(selected)
                 prefs.edit().putString("selected_avatar", selected.name).apply()
                 ai.nexola.jarvis.OrbStateHolder.setAvatar(selected)
                 dialog.dismiss()
@@ -2204,6 +2221,67 @@ speechRecognizerActive = false
             }
             .setNegativeButton("बंद करें", null)
             .show()
+    }
+
+    private fun loadLearnedAliases() {
+        val saved = prefs.getString("learned_voice_aliases", null) ?: return
+        try {
+            val root = JSONObject(saved)
+            val values = linkedMapOf<ai.nexola.jarvis.Avatar, List<String>>()
+            val iterator = root.keys()
+            while (iterator.hasNext()) {
+                val key = iterator.next()
+                val avatar = runCatching { ai.nexola.jarvis.Avatar.valueOf(key) }.getOrNull() ?: continue
+                val array = root.optJSONArray(key) ?: continue
+                values[avatar] = (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+            }
+            ai.nexola.jarvis.VoiceIntentRouter.setLearnedAliases(values)
+        } catch (_: Exception) {
+            ai.nexola.jarvis.VoiceIntentRouter.setLearnedAliases(emptyMap())
+        }
+    }
+
+    private fun saveLearnedAliases() {
+        val root = JSONObject()
+        ai.nexola.jarvis.VoiceIntentRouter.learnedAliases().forEach { (avatar, aliases) ->
+            root.put(avatar.name, JSONArray(aliases))
+        }
+        prefs.edit().putString("learned_voice_aliases", root.toString()).apply()
+    }
+
+    private fun learnPendingAliasForAvatar(avatar: ai.nexola.jarvis.Avatar) {
+        val candidate = pendingAliasCandidate ?: return
+        val age = SystemClock.elapsedRealtime() - pendingAliasCandidateAt
+        pendingAliasCandidate = null
+        if (age !in 0..10_000L || avatar == ai.nexola.jarvis.Avatar.DEVICE) return
+        if (ai.nexola.jarvis.VoiceIntentRouter.addLearnedAlias(avatar, candidate)) {
+            saveLearnedAliases()
+            showToast("सीखा हुआ नाम " + candidate + " → " + avatar.displayName)
+        }
+    }
+
+    private fun showLearnedNames() {
+        val entries = ai.nexola.jarvis.VoiceIntentRouter.learnedAliases()
+            .filterKeys { it != ai.nexola.jarvis.Avatar.DEVICE }
+            .flatMap { (avatar, aliases) -> aliases.map { Triple(avatar, it, avatar.displayName + ": " + it) } }
+        if (entries.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Learned names")
+                .setMessage("अभी कोई नाम नहीं सीखा गया है। तीन शब्दों तक का छोटा voice utterance बोलें और 10 सेकंड के भीतर character चुनें।")
+                .setPositiveButton("Close", null).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Learned names — हटाने के लिए चुनें")
+            .setItems(entries.map { it.third }.toTypedArray()) { _, index ->
+                val (avatar, alias) = entries[index]
+                AlertDialog.Builder(this).setMessage("क्या '" + alias + "' को हटाना है?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        ai.nexola.jarvis.VoiceIntentRouter.removeLearnedAlias(avatar, alias)
+                        saveLearnedAliases()
+                        showLearnedNames()
+                    }.show()
+            }
+            .setNegativeButton("Close", null).show()
     }
 
     private fun showVoiceSettings() {
