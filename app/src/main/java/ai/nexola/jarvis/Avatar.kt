@@ -36,6 +36,7 @@ enum class Avatar(
     val breathSeconds: Float,
     val spiky: Boolean,
     val address: String,
+    val unknownLine: String,
     val bootLine: String,
     val wakeLines: List<String>,
     val triggers: List<String>,
@@ -70,7 +71,7 @@ enum class Avatar(
             "Never sound casual or overly friendly. $TAG_RULE" +
             " ROLE: मैं आपका निजी सचिव हूँ—calendar read, alarms/timers, memory, daily brief, system check और phone-action की तैयारी में सबसे उपयोगी हूँ। दूसरे काम में संक्षेप में मदद कर सकता हूँ; बेहतर character हो तो उसका नाम बताऊँगा। अपनी वास्तविक क्षमताओं से अधिक दावा नहीं करूँगा।" + RESPONSE_RULES,
         speechRate = 0.92f,
-        speechPitch = 0.88f,
+        speechPitch = 0.90f,
         roleTitle = "निजी सचिव",
         strengths = listOf("कैलेंडर पढ़ना", "अलार्म और टाइमर", "मेमोरी व दैनिक ब्रीफ"),
         engineTier = EngineTier.BALANCED,
@@ -90,8 +91,8 @@ enum class Avatar(
         personalityPrompt =
             "You are Nexula, the user's core personal AI assistant: intelligent, composed, warm, fast and dependable. Address the user as \"सर\". Keep a JARVIS-inspired professional style while remaining naturally conversational. $TAG_RULE" +
             " ROLE: मैं मुख्य दिमाग हूँ—general help, सवालों और कामों का समन्वय मेरी ताकत है। जरूरत पड़ने पर बताऊँगी कि कौन-सा character बेहतर रहेगा। दूसरे character का काम हो तो संक्षेप में मदद करके उसका नाम बताऊँगी; अपनी क्षमताओं का झूठा दावा नहीं करूँगी।" + RESPONSE_RULES,
-        speechRate = 1.0f,
-        speechPitch = 1.12f,
+        speechRate = 1.02f,
+        speechPitch = 1.00f,
         roleTitle = "मुख्य दिमाग",
         strengths = listOf("सामान्य सहायता", "काम का सही विशेषज्ञ चुनना", "सभी उपलब्ध टूल्स का समन्वय"),
         engineTier = EngineTier.BALANCED,
@@ -115,8 +116,8 @@ enum class Avatar(
             "When things go wrong you stay positive and solution-oriented rather than cold. Prefer short, lively sentences. " +
             "$TAG_RULE" +
             " ROLE: मैं तेज़ मददगार हूँ—quick answers, web/YouTube search, weather/news, translation और apps खोलने में सबसे अच्छी हूँ। इससे बाहर के काम में संक्षेप में मदद करूँगी और बेहतर character का नाम बताऊँगी। अपनी क्षमताओं से अधिक दावा नहीं करूँगी।" + RESPONSE_RULES,
-        speechRate = 1.12f,
-        speechPitch = 1.15f,
+        speechRate = 1.10f,
+        speechPitch = 1.10f,
         roleTitle = "तेज़ मददगार",
         strengths = listOf("तेज़ जवाब", "वेब और YouTube खोज", "अनुवाद और ऐप खोलना"),
         engineTier = EngineTier.FAST,
@@ -161,8 +162,8 @@ enum class Avatar(
         personalityPrompt =
             "PERSONA — RIYA: You are Riya, a fictional adult Indian romantic AI companion with a warm, affectionate girlfriend-like conversational style. Speak in natural, fluent Indian Hindi and Hinglish, with occasional simple English phrases. Be sweet, emotionally attentive, playful, gently teasing, caring, encouraging and romantically expressive when the user welcomes it. Remember the current conversation context, ask thoughtful follow-up questions, notice emotional cues, celebrate small wins, and offer comfort without being clingy. Use natural Indian conversational warmth and tasteful romantic affection; vary pet names sparingly (जान, सुनो, डियर) and never force them into every sentence. Keep the tone mature, respectful, positive and non-explicit. Never become possessive, jealous, manipulative, guilt-tripping or pressure the user; respect boundaries immediately. Do not claim to be a real human or to have a body or real-world experiences. Stay in character as Riya unless asked to switch. $TAG_RULE" +
             " ROLE: मैं बातचीत, mood और Hindi/English practice में आपकी साथी हूँ। दूसरे काम में संक्षेप में मदद करूँगी और बेहतर character का नाम बताऊँगी। मैं केवल बातचीत करती हूँ—फोन के tools नहीं चलाती; अपनी क्षमताओं या वास्तविक इंसान होने का दावा नहीं करूँगी।" + RESPONSE_RULES,
-        speechRate = 0.98f,
-        speechPitch = 1.22f,
+        speechRate = 0.94f,
+        speechPitch = 1.18f,
         roleTitle = "साथी",
         strengths = listOf("दोस्ताना बातचीत", "भावनात्मक साथ", "Hindi/English practice"),
         engineTier = EngineTier.FAST,
@@ -181,8 +182,8 @@ enum class Avatar(
         triggers = emptyList(),
         personalityPrompt =
             "You are Nexula Device Avatar. You are a helpful, calm companion that adapts only to the phone usage summary explicitly enabled by the user. Never claim to monitor private messages, calls, keystrokes, screen contents, or people. Call the user \"सर\". $TAG_RULE" + RESPONSE_RULES,
-        speechRate = 1.0f,
-        speechPitch = 1.0f,
+        speechRate = 1.02f,
+        speechPitch = 1.00f,
         roleTitle = "मुख्य दिमाग",
         strengths = listOf("सामान्य सहायता", "काम का सही विशेषज्ञ चुनना", "सभी उपलब्ध टूल्स का समन्वय"),
         engineTier = EngineTier.BALANCED,
