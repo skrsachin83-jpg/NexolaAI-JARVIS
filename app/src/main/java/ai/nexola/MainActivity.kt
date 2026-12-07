@@ -1233,8 +1233,11 @@ speechRecognizerActive = false
                     }
 
                     if (!speechStarted) preRoll.append(buffer, count)
+                    val preRollPcm = if (!speechStarted) preRoll.snapshot() else ShortArray(0)
                     val preRollActive = !speechStarted && calibrated &&
-                        ai.nexola.jarvis.AdaptiveSpeechGate.rms(preRoll.snapshot()) >= threshold
+                        ai.nexola.jarvis.AdaptiveSpeechGate.rms(preRollPcm) >= threshold
+                    val preRollSpeechSamples = if (preRollActive)
+                        ai.nexola.jarvis.AdaptiveSpeechGate.activeSampleCount(preRollPcm, threshold) else 0
                     val active = calibrated && (rms >= threshold || preRollActive)
                     val level = (rms / 3_000.0).toFloat().coerceIn(0f, 1f)
                     ai.nexola.jarvis.OrbStateHolder.setLevel(level)
@@ -1243,8 +1246,8 @@ speechRecognizerActive = false
                     if (!speechStarted) {
                         if (active) {
                             speechStarted = true
-                            // If speech began during the 300 ms calibration window, count the retained pre-roll.
-                            speechSamples += if (preRollActive) preRoll.size().toLong() else count.toLong()
+                            // Count only active 10 ms frames from the pre-roll, not its ambient gaps.
+                            speechSamples += if (preRollActive) preRollSpeechSamples.toLong() else count.toLong()
                             appendSamples(preRoll.snapshot(), preRoll.size())
                         }
                     } else {
