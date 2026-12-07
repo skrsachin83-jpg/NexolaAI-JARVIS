@@ -726,7 +726,7 @@ class MainActivity : Activity() {
                 """^(?:please\s+)?(?:start|begin|record|शुरू करो|रिकॉर्ड शुरू करो)\s+(?:a\s+)?(?:meeting\s+notes|meeting\s+recording)$|^meeting\s+notes\s+(?:start|begin|record|शुरू करो)$""",
                 RegexOption.IGNORE_CASE
             ).matches(message.trim())
-            if (startMeetingNotes) {
+            if (startMeetingNotes && hasAvatarTool(ai.nexola.jarvis.ToolId.MEETING_NOTES)) {
                 requestMeetingNotesStart()
                 finishLocalReply(
                     message,
@@ -752,6 +752,10 @@ class MainActivity : Activity() {
                     return
                 }
                 is ai.nexola.jarvis.VoiceIntent.YouTubeSearch -> {
+                    if (!hasAvatarTool(ai.nexola.jarvis.ToolId.YOUTUBE_SEARCH)) {
+                        finishLocalReply(message, "${selectedAvatar().displayName} के लिए YouTube search उपलब्ध नहीं है। इसके लिए Friday चुनें।")
+                        return
+                    }
                     val opened = phoneControl.openYouTubeSearch(intent.query)
                     val reply = if (opened) {
                         "${selectedAvatar().address}, YouTube पर ${intent.query} के search results खोल दिए हैं।"
@@ -762,6 +766,10 @@ class MainActivity : Activity() {
                     return
                 }
                 is ai.nexola.jarvis.VoiceIntent.CalendarRead -> {
+                    if (!hasAvatarTool(ai.nexola.jarvis.ToolId.CALENDAR_READ)) {
+                        finishLocalReply(message, "${selectedAvatar().displayName} का मुख्य काम यह नहीं है। Calendar के लिए Jarvis या Nexula चुनें।")
+                        return
+                    }
                     smartLifeTools.readCalendar(intent.range, selectedAvatar().address) { reply ->
                         finishLocalReply(message, reply)
                     }
@@ -784,13 +792,17 @@ class MainActivity : Activity() {
                 }
                 else -> Unit
             }
-            if (smartLifeTools.handle(message) { reply ->
-                finishLocalReply(message, reply)
-            }) return
+            val smartLifeTool = smartLifeToolFor(message)
+            if (smartLifeTool != null && hasAvatarTool(smartLifeTool) &&
+                smartLifeTools.handle(message) { reply -> finishLocalReply(message, reply) }
+            ) return
 
-            val memoryReply = smartCore.forgetMemoryCommand(message)
-                ?: smartCore.captureMemoryCommand(message)
-                ?: smartCore.answerMemoryQuestion(message)
+            val memoryReply = if (hasAvatarTool(ai.nexola.jarvis.ToolId.MEMORY_SAVE) ||
+                hasAvatarTool(ai.nexola.jarvis.ToolId.MEMORY_DELETE)) {
+                smartCore.forgetMemoryCommand(message)
+                    ?: smartCore.captureMemoryCommand(message)
+                    ?: smartCore.answerMemoryQuestion(message)
+            } else null
             if (memoryReply != null) {
                 finishLocalReply(message, memoryReply)
                 return
@@ -803,7 +815,9 @@ class MainActivity : Activity() {
                 return
             }
     
-            val phoneReply = performPhoneAction(message)
+            val phoneReply = if (deviceToolFor(message)?.let(::hasAvatarTool) == true) {
+                performPhoneAction(message)
+            } else null
     
             if (phoneReply != null) {
                 finishLocalReply(message, phoneReply)
@@ -899,8 +913,37 @@ class MainActivity : Activity() {
 
     private fun selectedAvatar(): ai.nexola.jarvis.Avatar {
         temporaryAvatar?.let { return it }
-        val saved = prefs.getString("selected_avatar", "JARVIS") ?: "JARVIS"
-        return try { ai.nexola.jarvis.Avatar.valueOf(saved) } catch (_: Exception) { ai.nexola.jarvis.Avatar.JARVIS }
+        val saved = prefs.getString("selected_avatar", "NEXULA") ?: "NEXULA"
+        return try { ai.nexola.jarvis.Avatar.valueOf(saved) } catch (_: Exception) { ai.nexola.jarvis.Avatar.NEXULA }
+    }
+
+    private fun hasAvatarTool(tool: ai.nexola.jarvis.ToolId): Boolean =
+        selectedAvatar().allowedTools.contains(tool)
+
+    private fun smartLifeToolFor(command: String): ai.nexola.jarvis.ToolId? {
+        val c = command.lowercase(Locale.ROOT)
+        return when {
+            listOf("where am i", "my location", "current location", "मेरी लोकेशन", "मैं कहाँ हूँ", "मैं कहां हूं", "लोकेशन बताओ").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.LOCATION_READ
+            listOf("weather", "मौसम", "तापमान", "बारिश होगी").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.WEATHER_SEARCH
+            listOf("navigate to", "directions to", "drive to", "रास्ता बताओ", "नेविगेशन").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.NAVIGATION
+            listOf("add event", "create event", "schedule meeting", "calendar event", "इवेंट जोड़", "मीटिंग जोड़").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.CALENDAR_WRITE
+            listOf("calendar", "कैलेंडर", "meeting", "मीटिंग").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.CALENDAR_READ
+            else -> null
+        }
+    }
+
+    private fun deviceToolFor(command: String): ai.nexola.jarvis.ToolId? {
+        val c = command.lowercase(Locale.ROOT)
+        return when {
+            listOf("flashlight", "torch", "टॉर्च", "फ्लैशलाइट").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.FLASHLIGHT
+            listOf("timer", "countdown", "टाइमर").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.SET_TIMER
+            listOf("alarm", "अलार्म").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.SET_ALARM
+            listOf("volume", "आवाज़ बढ़ा", "आवाज बढ़ा", "वॉल्यूम बढ़ा", "आवाज़ कम", "आवाज कम", "वॉल्यूम कम", "mute", "unmute", "म्यूट", "अनम्यूट").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.VOLUME
+            listOf("battery", "बैटरी", "चार्ज कितना").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.BATTERY_READ
+            listOf("sms", "text message", "send message", "मैसेज", "संदेश", "call", "dial", "phone", "कॉल", "डायलर").any { c.contains(it) } -> if (listOf("sms", "text message", "send message", "मैसेज", "संदेश").any { c.contains(it) }) ai.nexola.jarvis.ToolId.SMS_COMPOSE else ai.nexola.jarvis.ToolId.DIAL
+            listOf("open", "launch", "start", "खोलो", "खोल दो", "चलाओ", "खोलना").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.OPEN_APP
+            else -> null
+        }
     }
 
     /** Keep the called character visible during the two-second exit fade, then restore the default. */
@@ -1803,6 +1846,8 @@ speechRecognizerActive = false
     // PHONE AND APP CONTROL
 
     private fun performPhoneAction(command: String, confirmed: Boolean = false): String? {
+        val requiredTool = deviceToolFor(command) ?: return null
+        if (!hasAvatarTool(requiredTool)) return null
         val cmd = command.lowercase(Locale.ROOT).trim()
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         if (keyguard.isKeyguardLocked) return "Sir, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
@@ -1944,6 +1989,20 @@ speechRecognizerActive = false
     // TOOLS AND MORE
 
     private fun handleTool(tool: String) {
+        val permitted = when (tool) {
+            "APP_LAUNCHER" -> hasAvatarTool(ai.nexola.jarvis.ToolId.OPEN_APP)
+            "PHONE" -> hasAvatarTool(ai.nexola.jarvis.ToolId.DIAL) || hasAvatarTool(ai.nexola.jarvis.ToolId.SMS_COMPOSE)
+            "CAMERA", "VISION" -> hasAvatarTool(ai.nexola.jarvis.ToolId.VISION_ANALYZE)
+            "SETTINGS" -> selectedAvatar() == ai.nexola.jarvis.Avatar.NEXULA
+            "WEB_SEARCH" -> hasAvatarTool(ai.nexola.jarvis.ToolId.WEB_SEARCH)
+            "FILE_ANALYSIS" -> hasAvatarTool(ai.nexola.jarvis.ToolId.FILE_ANALYSIS)
+            "AI_CHAT", "WAKE_WORD", "OFFLINE_VOICE_STUDIO", "VOICE_TRAINING", "WAKE_TEST", "MEETING_NOTES", "VOICE_SETTINGS" -> true
+            else -> false
+        }
+        if (!permitted) {
+            showToast("${selectedAvatar().displayName} के लिए यह विशेष सुविधा उपलब्ध नहीं है।")
+            return
+        }
         when (tool) {
             "APP_LAUNCHER" -> {
                 val apps = appDiscovery.getInstalledApps()
