@@ -936,7 +936,7 @@ class MainActivity : Activity() {
             - Maintain context using conversation messages.
             - Keep simple answers short and explain complex topics clearly.
             - Answer directly in the first sentence, without preamble or filler. Use 1–2 short sentences unless more detail is requested.
-            - Never guess. If unsure, reply only: "${avatar.address}, मुझे पता नहीं है।"
+            - Never guess. If unsure, reply only: "${avatar.unknownLine}"
             - Do not repeatedly introduce yourself.
         """.trimIndent()
     }
