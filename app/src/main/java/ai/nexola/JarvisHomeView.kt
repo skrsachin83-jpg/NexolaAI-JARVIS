@@ -318,7 +318,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
     private fun recolorAccent(view: View, oldColor: Int, newColor: Int) {
         if (view is TextView && view.currentTextColor == oldColor) view.setTextColor(newColor)
         val drawable = view.background
-        if (drawable is GradientDrawable) drawable.setStroke(dp(1), newColor)
+        if (view !== this && drawable is GradientDrawable) drawable.setStroke(dp(1), newColor)
         if (view is android.view.ViewGroup) {
             for (index in 0 until view.childCount) recolorAccent(view.getChildAt(index), oldColor, newColor)
         }
@@ -369,7 +369,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
             )
         ).apply {
             cornerRadius = dp(12).toFloat()
-            setStroke(dp(1), if (active) NexulaTheme.CYAN else 0xAA287DA5.toInt())
+            setStroke(dp(1), if (active) cyan else 0xAA287DA5.toInt())
         }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
