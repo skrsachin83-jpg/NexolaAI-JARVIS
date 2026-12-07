@@ -311,6 +311,7 @@ class MainActivity : Activity() {
                         "VOICE" -> showScreen("VOICE")
                         "VISION" -> showScreen("VISION")
                         "PHONE" -> showScreen("TOOLS")
+                        "FRIDAY_APPS" -> handleTool("APP_LAUNCHER")
                         "JARVIS_CALENDAR" -> { showScreen("CHAT"); chatView?.setDraftMessage("मेरे calendar और आज के schedule का सार बताओ।") }
                         "JARVIS_TIMER" -> { showScreen("CHAT"); chatView?.setDraftMessage("अलार्म और टाइमर सेट करने में मदद करो।") }
                         "JARVIS_MEMORY" -> { showScreen("CHAT"); chatView?.setDraftMessage("मेरी saved memory और notes में मदद करो।") }
@@ -935,6 +936,9 @@ class MainActivity : Activity() {
     private fun deviceToolFor(command: String): ai.nexola.jarvis.ToolId? {
         val c = command.lowercase(Locale.ROOT)
         return when {
+            listOf("camera", "कैमरा").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.VISION_ANALYZE
+            listOf("settings", "setting", "सेटिंग").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.DEVICE_SETTINGS
+            listOf("gallery", "photos", "गैलरी", "फोटो").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.FILE_ANALYSIS
             listOf("flashlight", "torch", "टॉर्च", "फ्लैशलाइट").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.FLASHLIGHT
             listOf("timer", "countdown", "टाइमर").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.SET_TIMER
             listOf("alarm", "अलार्म").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.SET_ALARM
@@ -1996,7 +2000,8 @@ speechRecognizerActive = false
             "SETTINGS" -> selectedAvatar() == ai.nexola.jarvis.Avatar.NEXULA
             "WEB_SEARCH" -> hasAvatarTool(ai.nexola.jarvis.ToolId.WEB_SEARCH)
             "FILE_ANALYSIS" -> hasAvatarTool(ai.nexola.jarvis.ToolId.FILE_ANALYSIS)
-            "AI_CHAT", "WAKE_WORD", "OFFLINE_VOICE_STUDIO", "VOICE_TRAINING", "WAKE_TEST", "MEETING_NOTES", "VOICE_SETTINGS" -> true
+            "MEETING_NOTES" -> hasAvatarTool(ai.nexola.jarvis.ToolId.MEETING_NOTES)
+            "AI_CHAT", "WAKE_WORD", "OFFLINE_VOICE_STUDIO", "VOICE_TRAINING", "WAKE_TEST", "VOICE_SETTINGS" -> true
             else -> false
         }
         if (!permitted) {
