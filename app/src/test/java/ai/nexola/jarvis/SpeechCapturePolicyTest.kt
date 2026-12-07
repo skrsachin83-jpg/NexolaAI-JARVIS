@@ -27,6 +27,17 @@ class SpeechCapturePolicyTest {
         assertEquals(10_000, AdaptiveSpeechGate.MAX_CLIP_MS)
     }
 
+    @Test fun preRollSpeechDurationExcludesAmbientGaps() {
+        val shortSpeech = ShortArray(16_000) { if (it < 3_200) 700 else 0 }
+        val validSpeech = ShortArray(16_000) { if (it < 4_000) 700 else 0 }
+        val shortActive = AdaptiveSpeechGate.activeSampleCount(shortSpeech, 280.0)
+        val validActive = AdaptiveSpeechGate.activeSampleCount(validSpeech, 280.0)
+        assertEquals(3_200, shortActive)
+        assertTrue(shortActive < AdaptiveSpeechGate.minimumSpeechSamples())
+        assertEquals(4_000, validActive)
+        assertTrue(validActive >= AdaptiveSpeechGate.minimumSpeechSamples())
+    }
+
     @Test fun rmsWorksForSyntheticPcm() {
         assertTrue(AdaptiveSpeechGate.rms(ShortArray(100) { 400 }) >= 399.0)
         assertEquals(0.0, AdaptiveSpeechGate.rms(ShortArray(100)), 0.0)
