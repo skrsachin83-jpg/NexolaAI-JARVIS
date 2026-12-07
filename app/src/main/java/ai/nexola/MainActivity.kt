@@ -100,6 +100,7 @@ class MainActivity : Activity() {
     @Volatile private var lastSttReasonText = "Not tested"
     @Volatile private var lastClipLengthMs = 0L
     private var lastQuietWarningAt = 0L
+    private var lastRepeatPromptAt = 0L
     private var pendingAliasCandidate: String? = null
     private var pendingAliasCandidateAt = 0L
     @Volatile private var lastInputWasVoice = false
@@ -1271,7 +1272,7 @@ speechRecognizerActive = false
                 recorder = null
                 if (token != speechCaptureToken) return@thread
 
-                lastClipLengthMs = speechSamples * 1_000L / rate
+                lastClipLengthMs = pcm.size().toLong() * 1_000L / (rate * 2L)
                 if (!speechStarted || speechSamples < ai.nexola.jarvis.AdaptiveSpeechGate.minimumSpeechSamples()) {
                     runOnUiThread {
                         if (token == speechCaptureToken) {
@@ -1301,6 +1302,7 @@ speechRecognizerActive = false
                         sendMessage(transcript)
                     } else {
                         showToast(("STT: " + (prefs.getString("last_stt_result", "empty") ?: "empty")).take(60))
+                        requestRepeatPromptOnce()
                         scheduleSpeechRetry()
                     }
                 }
@@ -1316,6 +1318,7 @@ speechRecognizerActive = false
                         voiceView?.setVoiceStatus("VOICE INPUT ERROR")
                         val message = e.message.orEmpty()
                         showToast(if (message.startsWith("STT:")) message.take(60) else "Microphone error: " + message.take(40))
+                        if (message.startsWith("STT:")) requestRepeatPromptOnce()
                         scheduleSpeechRetry()
                     }
                 }
@@ -1333,6 +1336,14 @@ speechRecognizerActive = false
             lastQuietWarningAt = now
             showToast("आवाज़ बहुत धीमी है")
         }
+    }
+
+    private fun requestRepeatPromptOnce() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRepeatPromptAt < 10_000L) return
+        lastRepeatPromptAt = now
+        listenAfterSpeech = voiceSession || wakeConversation
+        speakText("सर, दोबारा बोलिए", selectedAvatar(), quick = true)
     }
 
     private fun refreshMicTestDisplay() {
@@ -1695,6 +1706,8 @@ speechRecognizerActive = false
 
     private fun speakText(text: String, voiceAvatarOverride: ai.nexola.jarvis.Avatar? = null, quick: Boolean = false) {
         if (text.isBlank()) { finishConversationCycle(); return }
+        // Release capture before any TTS path; capture restart is gated 250 ms after TTS ends.
+        stopSpeechCapture()
         val cleanText = smartCore.cleanForSpeech(text)
         if (cleanText.isBlank()) { finishConversationCycle(); return }
 
