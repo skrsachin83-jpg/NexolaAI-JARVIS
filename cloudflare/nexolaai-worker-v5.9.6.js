@@ -904,7 +904,7 @@ async function handleSTT(request, env, cors) {
     } else if (!gm?.ok) {
       failures.push("gemini "+(gm?.status||502));
       if (!transcript) reason=sttReason(failures);
-    } else if (!transcript) {
+    } else if (gmText && !hasAllowedSttScript(gmText)) {
       reason="script";
     }
   }
@@ -920,6 +920,9 @@ async function handleSTT(request, env, cors) {
   }
   if (!transcript) {
     if (reason==="empty" && failures.length) reason=sttReason(failures);
+    if (credential.key && !credential.valid && reason !== "gemini_cap" && (reason === "empty" || reason.startsWith("gemini "))) {
+      reason = "deepgram key malformed";
+    }
     lastSttEngine="none";
     return sttResult("",null,engine,language,reason,reason==="empty"?200:502,cors);
   }
