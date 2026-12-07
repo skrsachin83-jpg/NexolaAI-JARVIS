@@ -1232,16 +1232,19 @@ speechRecognizerActive = false
                         }
                     }
 
-                    val active = calibrated && rms >= threshold
+                    if (!speechStarted) preRoll.append(buffer, count)
+                    val preRollActive = !speechStarted && calibrated &&
+                        ai.nexola.jarvis.AdaptiveSpeechGate.rms(preRoll.snapshot()) >= threshold
+                    val active = calibrated && (rms >= threshold || preRollActive)
                     val level = (rms / 3_000.0).toFloat().coerceIn(0f, 1f)
                     ai.nexola.jarvis.OrbStateHolder.setLevel(level)
                     if (micTestMode) runOnUiThread { micTestProgress?.progress = (level * 1000).toInt() }
 
                     if (!speechStarted) {
-                        preRoll.append(buffer, count)
                         if (active) {
                             speechStarted = true
-                            speechSamples += count
+                            // If speech began during the 300 ms calibration window, count the retained pre-roll.
+                            speechSamples += if (preRollActive) preRoll.size().toLong() else count.toLong()
                             appendSamples(preRoll.snapshot(), preRoll.size())
                         }
                     } else {
