@@ -311,6 +311,16 @@ class MainActivity : Activity() {
                         "VOICE" -> showScreen("VOICE")
                         "VISION" -> showScreen("VISION")
                         "PHONE" -> showScreen("TOOLS")
+                        "JARVIS_CALENDAR" -> { showScreen("CHAT"); chatView?.setDraftMessage("मेरे calendar और आज के schedule का सार बताओ।") }
+                        "JARVIS_TIMER" -> { showScreen("CHAT"); chatView?.setDraftMessage("अलार्म और टाइमर सेट करने में मदद करो।") }
+                        "JARVIS_MEMORY" -> { showScreen("CHAT"); chatView?.setDraftMessage("मेरी saved memory और notes में मदद करो।") }
+                        "FRIDAY_WEB" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस विषय पर ताज़ा web search करो: ") }
+                        "FRIDAY_YOUTUBE" -> { showScreen("CHAT"); chatView?.setDraftMessage("YouTube पर खोजो: ") }
+                        "FRIDAY_TRANSLATE" -> { showScreen("CHAT"); chatView?.setDraftMessage("इसे translate करो: ") }
+                        "ULTRON_CODE" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस code का deep review करो, bugs और बेहतर समाधान बताओ: ") }
+                        "ULTRON_MATH" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस गणित/logic समस्या को step by step हल करो: ") }
+                        "ULTRON_PLAN" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस लक्ष्य के लिए रणनीति बनाओ, जोखिम और विकल्पों की आलोचनात्मक जाँच करो: ") }
+                        "ULTRON_FILE" -> { handleTool("FILE_ANALYSIS") }
                     }
                 }
 
@@ -929,6 +939,13 @@ class MainActivity : Activity() {
 
             PERSONALITY:
             ${avatar.personalityPrompt}
+
+            SPECIALIST CAPABILITY BOUNDARY:
+            - Your role title is ${avatar.roleTitle}; your declared strengths are: ${avatar.strengths.joinToString(", ")}.
+            - Stay strongest in those specialties. For unrelated requests, help briefly and honestly suggest the more suitable character.
+            - Never claim to have executed a phone action, opened an app, changed a setting, or accessed a calendar unless the Android action actually confirms success.
+            - Ultron is analysis-only and must never initiate device actions. Friday focuses on fast discovery/search/translation. Jarvis focuses on secretary and organizer tasks. Nexula coordinates general assistance and available tools.
+            - Tool availability is enforced by the app; do not invent tools or permissions.
             Your name is ${avatar.displayName}. Stay fully in this character's own identity, mannerisms, attitude and conversational style. Never introduce yourself as Nexula unless Nexula is the active character.
 
             RULES:
