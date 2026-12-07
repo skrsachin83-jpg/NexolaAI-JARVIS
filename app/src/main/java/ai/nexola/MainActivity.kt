@@ -1997,7 +1997,7 @@ speechRecognizerActive = false
             "APP_LAUNCHER" -> hasAvatarTool(ai.nexola.jarvis.ToolId.OPEN_APP)
             "PHONE" -> hasAvatarTool(ai.nexola.jarvis.ToolId.DIAL) || hasAvatarTool(ai.nexola.jarvis.ToolId.SMS_COMPOSE)
             "CAMERA", "VISION" -> hasAvatarTool(ai.nexola.jarvis.ToolId.VISION_ANALYZE)
-            "SETTINGS" -> selectedAvatar() == ai.nexola.jarvis.Avatar.NEXULA
+            "SETTINGS" -> hasAvatarTool(ai.nexola.jarvis.ToolId.DEVICE_SETTINGS)
             "WEB_SEARCH" -> hasAvatarTool(ai.nexola.jarvis.ToolId.WEB_SEARCH)
             "FILE_ANALYSIS" -> hasAvatarTool(ai.nexola.jarvis.ToolId.FILE_ANALYSIS)
             "MEETING_NOTES" -> hasAvatarTool(ai.nexola.jarvis.ToolId.MEETING_NOTES)
@@ -2048,7 +2048,6 @@ speechRecognizerActive = false
             "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "MEETING_NOTES" -> showMeetingNotesMenu()
-            "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "VOICE_SETTINGS" -> showScreen("MORE")
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
         }
