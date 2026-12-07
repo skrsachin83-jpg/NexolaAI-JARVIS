@@ -900,7 +900,7 @@ async function handleSTT(request, env, cors) {
         transcript=gmText; confidence=gm.confidence; engine="gemini"; reason="ok";
       }
     } else if (gm?.reason==="gemini_cap") {
-      if (!transcript) reason="gemini_cap";
+      reason="gemini_cap";
     } else if (!gm?.ok) {
       failures.push("gemini "+(gm?.status||502));
       if (!transcript) reason=sttReason(failures);
