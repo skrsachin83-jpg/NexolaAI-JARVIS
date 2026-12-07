@@ -178,7 +178,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
                 Triple("⌕", "LIVE WEB SEARCH", "FRIDAY_WEB"),
                 Triple("▶", "YOUTUBE DISCOVERY", "FRIDAY_YOUTUBE"),
                 Triple("文", "TRANSLATE & QUICK HELP", "FRIDAY_TRANSLATE"),
-                Triple("▣", "OPEN APPS", "PHONE")
+                Triple("▣", "OPEN APPS", "FRIDAY_APPS")
             )
             ai.nexola.jarvis.Avatar.ULTRON -> listOf(
                 Triple("⌘", "DEEP CODE REVIEW", "ULTRON_CODE"),
