@@ -16,6 +16,9 @@ import android.media.AudioManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.AudioDeviceInfo
+import android.media.audiofx.NoiseSuppressor
+import android.media.audiofx.AutomaticGainControl
 import android.os.BatteryManager
 import android.provider.AlarmClock
 import android.hardware.camera2.CameraCharacteristics
@@ -26,11 +29,14 @@ import android.text.Spanned
 import android.text.style.RelativeSizeSpan
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.ProgressBar
+import android.widget.Button
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.widget.FrameLayout
@@ -85,7 +91,16 @@ class MainActivity : Activity() {
     @Volatile private var activeAudioRecord: AudioRecord? = null
     @Volatile private var speechCaptureToken = 0
     private var speechRecognizerActive = false
-    private var ttsSpeaking = false
+    @Volatile private var ttsSpeaking = false
+    @Volatile private var micTestMode = false
+    @Volatile private var micTestProgress: ProgressBar? = null
+    @Volatile private var micTestDetails: TextView? = null
+    @Volatile private var lastSttConfidenceText = "—"
+    @Volatile private var lastSttTranscriptText = ""
+    @Volatile private var lastSttReasonText = "Not tested"
+    @Volatile private var lastClipLengthMs = 0L
+    private var lastQuietWarningAt = 0L
+    @Volatile private var lastTtsEndAt = 0L
     private var lastVoiceErrorDialogAt = 0L
     private var bargeInCommandHandled = false
     private val speechHandler = Handler(Looper.getMainLooper())
@@ -889,8 +904,8 @@ class MainActivity : Activity() {
             You are ${avatar.displayName}, Sir's active AI character.
 
             LANGUAGE:
-            - Reply ONLY in Hindi (Devanagari, with common English words) or English.
-            - Never reply in Urdu, Telugu, Kannada, Bengali or any other language or script, even if the user text appears in it.
+            - Reply ONLY in Hindi (Devanagari with common English words) or English.
+            - Never use Urdu, Telugu, Kannada, Bengali or any other language or script, even if the user text appears in it.
             - If text looks like noise or an unknown script, say in Hindi that it was not understood and ask the user to repeat.
             - Respect the selected character's address style.
 
@@ -1098,7 +1113,16 @@ speechRecognizerActive = false
     }
 
     private fun startSpeech() {
-        if (ttsSpeaking || speechRecognizerActive) return
+        if (ttsSpeaking) {
+            speechHandler.postDelayed({ if (voiceSession || wakeConversation || micTestMode) startSpeech() }, 250L)
+            return
+        }
+        val afterTts = SystemClock.elapsedRealtime() - lastTtsEndAt
+        if (lastTtsEndAt > 0L && afterTts < 250L) {
+            speechHandler.postDelayed({ if (voiceSession || wakeConversation || micTestMode) startSpeech() }, 250L - afterTts)
+            return
+        }
+        if (speechRecognizerActive) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO); return
         }
@@ -1117,59 +1141,231 @@ speechRecognizerActive = false
         voiceView?.setVoiceStatus("LISTENING")
         thread(name = "nexula-silent-mic-stt") {
             var recorder: AudioRecord? = null
+            var noiseSuppressor: NoiseSuppressor? = null
+            var automaticGainControl: AutomaticGainControl? = null
             try {
-                val rate = 16000
+                val rate = ai.nexola.jarvis.AdaptiveSpeechGate.SAMPLE_RATE
                 val minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 check(minBuffer > 0) { "Microphone unavailable" }
                 recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer, 8192))
                 check(recorder.state == AudioRecord.STATE_INITIALIZED) { "Could not initialize microphone" }
                 if (token != speechCaptureToken) { recorder.release(); return@thread }
+
+                // Prefer the handset microphone when Bluetooth is connected, unless the user opts in.
+                if (!prefs.getBoolean("use_headset_mic", false)) {
+                    try {
+                        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                        val inputs = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+                        val bluetoothInput = inputs.any {
+                            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                                (Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+                        }
+                        val handsetMic = inputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+                        if (bluetoothInput && handsetMic != null) recorder.setPreferredDevice(handsetMic)
+                    } catch (_: Exception) { }
+                }
                 activeAudioRecord = recorder
+                try { if (NoiseSuppressor.isAvailable()) noiseSuppressor = NoiseSuppressor.create(recorder.audioSessionId)?.apply { enabled = true } } catch (_: Exception) {}
+                try { if (AutomaticGainControl.isAvailable()) automaticGainControl = AutomaticGainControl.create(recorder.audioSessionId)?.apply { enabled = true } } catch (_: Exception) {}
+
                 val pcm = ByteArrayOutputStream()
                 val buffer = ShortArray(2048)
+                val preRoll = ai.nexola.jarvis.PcmPreRollBuffer(rate * ai.nexola.jarvis.AdaptiveSpeechGate.PRE_ROLL_MS / 1_000)
                 var speechStarted = false
                 var silenceStarted = 0L
+                var speechSamples = 0L
+                var ambientEnergy = 0.0
+                var ambientSamples = 0
+                var threshold = 280.0
+                var calibrated = false
                 val startedAt = System.currentTimeMillis()
                 recorder.startRecording()
-                while (token == speechCaptureToken && System.currentTimeMillis() - startedAt < 12000L) {
+
+                fun appendSamples(samples: ShortArray, count: Int) {
+                    val bytes = ByteArray(count * 2)
+                    for (i in 0 until count) {
+                        val value = samples[i].toInt()
+                        bytes[i * 2] = (value and 255).toByte()
+                        bytes[i * 2 + 1] = ((value shr 8) and 255).toByte()
+                    }
+                    pcm.write(bytes)
+                }
+
+                while (token == speechCaptureToken &&
+                    System.currentTimeMillis() - startedAt < ai.nexola.jarvis.AdaptiveSpeechGate.MAX_CLIP_MS
+                ) {
                     val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                     if (count < 0) throw IllegalStateException("Microphone read error: $count")
                     if (count == 0) continue
-                    var energy = 0.0
-                    for (i in 0 until count) { val v = buffer[i].toDouble(); energy += v * v }
+                    val rms = ai.nexola.jarvis.AdaptiveSpeechGate.rms(buffer, count)
                     val now = System.currentTimeMillis()
-                    if (kotlin.math.sqrt(energy / count) >= 280.0) { speechStarted = true; silenceStarted = 0L }
-                    else if (speechStarted && silenceStarted == 0L) silenceStarted = now
-                    val chunk = ByteArray(count * 2)
-                    for (i in 0 until count) { val v = buffer[i].toInt(); chunk[i * 2] = (v and 255).toByte(); chunk[i * 2 + 1] = ((v shr 8) and 255).toByte() }
-                    pcm.write(chunk)
-                    if (speechStarted && silenceStarted != 0L && now - silenceStarted >= 1500L) break
-                    if (!speechStarted && now - startedAt >= 4500L) break
+
+                    // Calibrate from the first 300 ms of this listening window.
+                    if (!calibrated) {
+                        val measured = minOf(count, ai.nexola.jarvis.AdaptiveSpeechGate.AMBIENT_SAMPLE_COUNT - ambientSamples)
+                        for (i in 0 until measured) {
+                            val value = buffer[i].toDouble()
+                            ambientEnergy += value * value
+                        }
+                        ambientSamples += measured
+                        if (ambientSamples >= ai.nexola.jarvis.AdaptiveSpeechGate.AMBIENT_SAMPLE_COUNT) {
+                            threshold = ai.nexola.jarvis.AdaptiveSpeechGate.threshold(kotlin.math.sqrt(ambientEnergy / ambientSamples))
+                            calibrated = true
+                        }
+                    }
+
+                    val active = calibrated && rms >= threshold
+                    val level = (rms / 3_000.0).toFloat().coerceIn(0f, 1f)
+                    ai.nexola.jarvis.OrbStateHolder.setLevel(level)
+                    if (micTestMode) runOnUiThread { micTestProgress?.progress = (level * 1000).toInt() }
+
+                    if (!speechStarted) {
+                        preRoll.append(buffer, count)
+                        if (active) {
+                            speechStarted = true
+                            speechSamples += count
+                            appendSamples(preRoll.snapshot(), preRoll.size())
+                        }
+                    } else {
+                        appendSamples(buffer, count)
+                        if (active) {
+                            speechSamples += count
+                            silenceStarted = 0L
+                        } else if (silenceStarted == 0L) {
+                            silenceStarted = now
+                        }
+                    }
+
+                    if (speechStarted && silenceStarted != 0L) {
+                        val speechDurationMs = speechSamples * 1_000L / rate
+                        val silenceLimit = ai.nexola.jarvis.AdaptiveSpeechGate.silenceTimeoutMs(speechDurationMs)
+                        if (now - silenceStarted >= silenceLimit) break
+                    }
+                    if (!speechStarted && now - startedAt >= 4_500L) break
                 }
+
                 try { recorder.stop() } catch (_: Exception) {}
+                try { noiseSuppressor?.release() } catch (_: Exception) {}
+                try { automaticGainControl?.release() } catch (_: Exception) {}
+                noiseSuppressor = null
+                automaticGainControl = null
                 recorder.release()
                 if (activeAudioRecord === recorder) activeAudioRecord = null
                 recorder = null
                 if (token != speechCaptureToken) return@thread
-                if (!speechStarted || pcm.size() < 3200) {
-                    runOnUiThread { if (token == speechCaptureToken) { speechRecognizerActive = false; ai.nexola.jarvis.OrbStateHolder.setLevel(0f); scheduleSpeechRetry() } }
+
+                lastClipLengthMs = speechSamples * 1_000L / rate
+                if (!speechStarted || speechSamples < ai.nexola.jarvis.AdaptiveSpeechGate.minimumSpeechSamples()) {
+                    runOnUiThread {
+                        if (token == speechCaptureToken) {
+                            speechRecognizerActive = false
+                            ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
+                            warnQuietVoiceOnce()
+                            if (micTestMode) { lastSttReasonText = "आवाज़ बहुत धीमी है"; refreshMicTestDisplay() }
+                            scheduleSpeechRetry()
+                        }
+                    }
                     return@thread
                 }
+
                 runOnUiThread { if (token == speechCaptureToken) voiceView?.setVoiceStatus("PROCESSING VOICE") }
                 val transcript = transcribeWav(pcmToWav(pcm.toByteArray(), rate))
                 runOnUiThread {
                     if (token != speechCaptureToken) return@runOnUiThread
                     speechRecognizerActive = false
                     ai.nexola.jarvis.OrbStateHolder.setLevel(0f)
-                    if (transcript.isNotBlank() && ai.nexola.jarvis.SttScriptGuard.isAllowed(transcript)) { sttErrorStreak = 0; sendMessage(transcript) } else { showToast(("STT: " + (prefs.getString("last_stt_result", "empty") ?: "empty")).take(60)); scheduleSpeechRetry() }
+                    if (micTestMode) {
+                        lastSttTranscriptText = transcript
+                        refreshMicTestDisplay()
+                        speechHandler.postDelayed({ if (micTestMode) startSpeech() }, 250L)
+                    } else if (transcript.isNotBlank() && ai.nexola.jarvis.SttScriptGuard.isAllowed(transcript)) {
+                        sttErrorStreak = 0
+                        sendMessage(transcript)
+                    } else {
+                        showToast(("STT: " + (prefs.getString("last_stt_result", "empty") ?: "empty")).take(60))
+                        scheduleSpeechRetry()
+                    }
                 }
             } catch (e: Exception) {
                 try { recorder?.stop() } catch (_: Exception) {}
+                try { noiseSuppressor?.release() } catch (_: Exception) {}
+                try { automaticGainControl?.release() } catch (_: Exception) {}
                 try { recorder?.release() } catch (_: Exception) {}
                 if (activeAudioRecord === recorder) activeAudioRecord = null
-                runOnUiThread { if (token == speechCaptureToken) { speechRecognizerActive = false; voiceView?.setVoiceStatus("VOICE INPUT ERROR"); val message = e.message.orEmpty(); showToast(if (message.startsWith("STT:")) message.take(60) else "Microphone error: " + message.take(40)); scheduleSpeechRetry() } }
-            } finally { if (activeAudioRecord === recorder) activeAudioRecord = null }
+                runOnUiThread {
+                    if (token == speechCaptureToken) {
+                        speechRecognizerActive = false
+                        voiceView?.setVoiceStatus("VOICE INPUT ERROR")
+                        val message = e.message.orEmpty()
+                        showToast(if (message.startsWith("STT:")) message.take(60) else "Microphone error: " + message.take(40))
+                        scheduleSpeechRetry()
+                    }
+                }
+            } finally {
+                if (activeAudioRecord === recorder) activeAudioRecord = null
+                try { noiseSuppressor?.release() } catch (_: Exception) {}
+                try { automaticGainControl?.release() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun warnQuietVoiceOnce() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastQuietWarningAt >= 10_000L) {
+            lastQuietWarningAt = now
+            showToast("आवाज़ बहुत धीमी है")
+        }
+    }
+
+    private fun refreshMicTestDisplay() {
+        val view = micTestDetails ?: return
+        view.text = "Last clip: " + lastClipLengthMs + " ms\n" +
+            "STT reason: " + lastSttReasonText + "\n" +
+            "Confidence: " + lastSttConfidenceText + "\n" +
+            "Transcript: " + lastSttTranscriptText.ifBlank { "—" }
+    }
+
+    private fun showMicTestDialog() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 12, 28, 8)
+        }
+        val levelLabel = TextView(this).apply { text = "Live microphone level" }
+        val meter = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; progress = 0 }
+        val details = TextView(this).apply { textSize = 14f; setPadding(0, 18, 0, 0) }
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val start = Button(this).apply { text = "Start test" }
+        val stop = Button(this).apply { text = "Stop" }
+        controls.addView(start, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(stop, LinearLayout.LayoutParams(0, -2, 1f))
+        layout.addView(levelLabel)
+        layout.addView(meter)
+        layout.addView(details)
+        layout.addView(controls)
+        micTestProgress = meter
+        micTestDetails = details
+        refreshMicTestDisplay()
+        val dialog = AlertDialog.Builder(this).setTitle("Microphone test").setView(layout).setNegativeButton("Close", null).create()
+        dialog.setOnDismissListener {
+            micTestMode = false
+            stopSpeechCapture()
+            micTestProgress = null
+            micTestDetails = null
+        }
+        dialog.show()
+        start.setOnClickListener {
+            micTestMode = true
+            lastSttTranscriptText = ""
+            lastSttReasonText = "Listening"
+            refreshMicTestDisplay()
+            startSpeech()
+        }
+        stop.setOnClickListener {
+            stopSpeechCapture()
+            speechRecognizerActive = false
+            lastSttReasonText = "Stopped"
+            refreshMicTestDisplay()
         }
     }
 
