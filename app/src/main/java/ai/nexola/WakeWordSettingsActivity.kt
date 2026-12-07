@@ -36,6 +36,11 @@ class WakeWordSettingsActivity : Activity() {
             textSize = 18f
             setPadding(0, 0, 0, 12)
         })
+        root.addView(TextView(this).apply {
+            text = "Wake names armed: Nexula. Not trained (no model file): Jarvis, Ultron, Friday, Riya."
+            textSize = 15f
+            setPadding(0, 0, 0, 18)
+        })
         root.addView(Switch(this).apply {
             text = "Startup greeting"
             isChecked = prefs.getBoolean("startup_greeting_enabled", false)

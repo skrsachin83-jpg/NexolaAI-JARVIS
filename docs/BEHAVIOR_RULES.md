@@ -1,7 +1,7 @@
 # NexolaAI Android Behavior Rules
 
 Status: REQUIRED CONTRACT
-Scope: Android app plus the separately versioned Worker v5.9.0 candidate explicitly requested for the IST Gemini TTS daily cap. No secrets, live Worker deployment, Voice Studio cloud rows, or app bindings may be changed.
+Scope: Android app plus separately versioned Cloudflare Worker candidates. Worker v5.9.6 is a new candidate copied from v5.9.5 for smart STT fallback and response consistency; older Worker files remain unchanged. No secrets, live Worker deployment, Voice Studio cloud rows, or app bindings may be changed.
 
 ## A. Single source of truth
 1. `OrbStateHolder` is the sole runtime state authority: `IDLE`, `LISTENING`, `THINKING`, `SPEAKING`. Orb, overlay, HUD, and lock-screen renderers must read this state; no view may maintain an independent visible/idle state.
@@ -43,7 +43,7 @@ Scope: Android app plus the separately versioned Worker v5.9.0 candidate explici
 - The in-app mic button and an exact match from an installed on-device character wake model are explicit session entry points.
 - The Android app may send post-wake user audio for transcription only after the local wake detector has triggered.
 - A locked-screen phone action is rejected before any device API is invoked; unlocked actions must present a confirmation UI.
-- No changes to Worker routes beyond the explicitly requested v5.9.0 /tts-human daily-cap candidate, credentials, cloud Voice Studio rows, or bindings are part of this contract. Do not deploy the candidate automatically.
+- The v5.9.6 candidate may change only the explicitly requested /stt diagnostics/fallback behavior and related /status reporting plus the system-language policy. Do not edit older Worker files, credentials, cloud Voice Studio rows or bindings, and do not deploy the candidate.
 
 ## I. Samsung Galaxy A71 manual acceptance checklist
 - [ ] Enable Wake Word and confirm the persistent microphone notification remains visible.
@@ -162,3 +162,71 @@ The current Android branch and the existing Cloudflare Worker have no Groq provi
 45. Default offline profiles (pitch/rate; pitch clamp 0.65–1.40, rate clamp 0.80–1.20): JARVIS male 0.90/0.92 (English en-GB → en-IN → en-US; Hindi male hi-IN); ULTRON male 0.72/0.85 (en-GB → en-US); FRIDAY female 1.10/1.10 (en-IE → en-GB → en-IN); RIYA female 1.18/0.94 (hi-IN first); NEXULA female 1.00/1.02 (hi-IN first). DEVICE always maps to NEXULA.
 46. Assignment is deterministic and persisted per character and reply language (Hindi/English), in priority JARVIS, ULTRON, FRIDAY, RIYA, NEXULA. Prefer best-ranked unused voice of the requested gender, then locale order and quality; re-pick only on user action or when the saved voice disappears. Hand-picked voices always win. If a same-gender voice must be shared, use shared pitch profiles: JARVIS 0.98/0.95, ULTRON 0.70/0.85, NEXULA 0.92/1.00, FRIDAY 1.15/1.12, RIYA 1.40/0.92. Same-voice pitch gaps must be at least 0.22; show a named warning if impossible. Per-character pitch/rate controls move in 0.02 steps, include Preview and Reset to profile, and warn on collisions.
 47. Offline Voice Studio provides a five-character Offline test with pass/fail results and explains that AI chat still needs Internet while supported local commands work offline. Airplane-mode voice operation must be tested on the physical device; CI cannot certify the installed vendor TTS engine or sound quality.
+
+## T. Character roles — Phase 1 metadata only
+
+This table documents specialization metadata only. Tool enforcement and automatic handoff are deferred to Phase 2; no existing behavior rule is relaxed.
+
+| Character | Role title | Strengths | Engine tier | Allowed tools |
+|---|---|---|---|---|
+| NEXULA | मुख्य दिमाग | General help, specialist handoff, tool coordination | BALANCED | All ToolId values |
+| JARVIS | निजी सचिव | Read-only calendar, alarms/timers, memory, daily brief, system check, phone actions | BALANCED | All ToolId values |
+| FRIDAY | तेज़ मददगार | Quick answers, web/YouTube search, weather/news, translation, app launch | FAST | SET_TIMER, OPEN_APP, FLASHLIGHT, VOLUME, YOUTUBE_SEARCH, WEB_SEARCH |
+| ULTRON | गहरा सोचने वाला | Code, maths, planning, step-by-step analysis, devil's-advocate critique | DEEP | None |
+| RIYA | साथी | Friendly conversation, mood support, Hindi/English practice | FAST | None |
+| DEVICE | मुख्य दिमाग | Existing device-usage companion profile | BALANCED | Same metadata as NEXULA; voice routing remains NEXULA |
+
+Every speaking character retains its original personality text and TAG_RULE; one short ROLE paragraph is appended after it. Riya's existing persona limits remain unchanged and she is never auto-selected. DEVICE continues to map to NEXULA. Tool permissions are descriptive metadata only in this phase.
+
+
+## U. Speech recognition and script safety
+- Android sends the persisted `stt_language` preference to `/stt`; default is `hi` (Hindi + English), with `en` available for English only.
+- Worker STT uses Deepgram Nova-3 with the selected hi or en language (unless DEEPGRAM_LANG explicitly overrides it) and ten one-per-name keyterms; Gemini fallback handles empty, short low-confidence, unsupported-script, unavailable and blocked Deepgram results.
+- Both STT paths accept only Latin and Devanagari letters. A transcript containing another script is retried once through Gemini; a second failure is returned as an empty transcript with reason script.
+- Android repeats listening through its existing retry counter and never forwards an empty, rejected, or unsupported-script transcript to `/chat`.
+- Assistant replies are restricted to Hindi (Devanagari with common English words) or English. Never echo or answer in another script.
+- Character aliases include observed Latin, Devanagari, Urdu and Telugu variants; fuzzy matching is limited to whole Latin tokens, and any exact/fuzzy tie never changes the active character.
+- Wake availability is model-file based: Nexula is armed; Jarvis, Ultron, Friday and Riya are not trained until their own ONNX files exist. Their JSON configs remain intact.
+
+### Samsung Galaxy A71 manual acceptance checklist — listening (10 checks)
+- [ ] In an active session, say Nexula, Ultron, Jarvis, Friday and Riya one at a time; verify the correct character each time.
+- [ ] Say all five names inside natural Hindi and English sentences; verify only an explicit name switches character.
+- [ ] Repeat the five-name tests with Bluetooth OFF.
+- [ ] Repeat with Bluetooth ON and the default built-in phone microphone; confirm the headset mic is not selected.
+- [ ] Enable “Use headset mic” and verify Bluetooth microphone capture is selected only while that setting is ON.
+- [ ] Speak one normal Hindi/Hinglish sentence; confirm Devanagari + Latin output and no Urdu/Telugu script.
+- [ ] Speak very quietly; clips under 250 ms are rejected and “आवाज़ बहुत धीमी है” appears no more than once per 10 seconds.
+- [ ] Remain silent for 10 seconds; verify no transcript is sent to /chat and no AI reply is triggered.
+- [ ] Open Voice Settings → Mic Test; verify live level, clip length, reason, confidence and transcript are visible but not persisted.
+- [ ] Speak immediately after TTS and at normal distance; verify capture waits 250 ms after TTS and the first syllable is preserved by pre-roll.
+
+
+## V. STT diagnostics and visible failure reasons
+- Every Worker /stt response includes text, confidence, engine, language and reason; reasons include ok, empty, low_confidence, script, gemini_cap, deepgram key malformed, provider HTTP status and worker HTTP status.
+- A Deepgram HTTP 200 response with an empty transcript, or confidence below 0.45 on a transcript of three words or fewer, is rescued once by Gemini (gemini-flash-lite-latest by default; GEMINI_STT_MODEL overrides). Select a non-empty rescue; Gemini confidence remains null because the provider does not expose a calibrated score.
+- Gemini fallback calls are counted per Asia/Kolkata calendar day in D1 and capped by STT_GEMINI_DAILY_LIMIT (default 150); when exhausted the response reason is gemini_cap. Deepgram 401/402/403 blocks Deepgram for ten minutes in Worker memory. /status shows the current engine, cap counters and deepgramKeyFormat without exposing secrets.
+- A malformed Deepgram token is trimmed and validated as printable non-space ASCII before use; invalid tokens never reach Deepgram and the diagnostic is deepgram key malformed unless the Gemini daily cap is reached.
+- The reason field contains no API keys, authorization headers, audio, transcript or provider response body.
+- Android persists the latest result in `nexolaai` preferences as `last_stt_result`, displays it as “Last STT result” in Voice Settings, and shows a one-line `STT: <reason>` toast on every failed or empty transcription. Toast text is capped at 60 characters.
+- A successful non-empty transcript stores `ok`; no generic speech-recognition message may replace a provider failure reason.
+
+## W. Listening — capture, transcription and name understanding
+- Capture keeps a rolling 400 ms PCM pre-roll and prepends it when speech begins. The first 300 ms of each listening window measures ambient RMS; the start threshold is max(280, 2.5 × ambient RMS).
+- End-of-speech silence is 900 ms for speech shorter than two seconds and 1300 ms for longer speech. A capture window is capped at ten seconds; fewer than 250 ms of speech is discarded. The quiet warning is rate-limited to once per ten seconds.
+- NoiseSuppressor and AutomaticGainControl are enabled on the active AudioRecord session when Android provides them. Stop capture before TTS; do not reopen the microphone until at least 250 ms after TTS ends.
+- Bluetooth defaults to the built-in phone microphone. The optional “Use headset mic” setting is OFF by default and is the only way to prefer a connected headset microphone.
+- stt_language defaults to hi (Hindi + English); en means English only. Android sends this preference on every /stt request.
+- Voice Settings → Mic Test shows the live input level, last clip length, last STT reason, confidence and transcript in memory only. Do not write test audio or transcripts to files, preferences, logs or analytics.
+- If STT reason is not ok, text is empty or the script guard rejects it, never call /chat. The active character says “सर, दोबारा बोलिए” using its own assigned voice at most once every ten seconds.
+- Alias resolution accepts only whole-token Latin fuzzy matching (normalised lowercase, x → ks, repeated letters collapsed); edit distance is one, or two for names of seven or more letters. At most three words are considered; a match to multiple characters is a tie and never switches.
+- Learned aliases are confirmed only when the user taps a character within ten seconds after a short unmatched utterance. Only Latin/Devanagari text is eligible; max 20 total; ordinary words and aliases colliding with another character are rejected. Voice Settings lists and deletes learned aliases.
+- Worker manual smoke test (use a short speech WAV file; keep the base64 in a shell variable, never in source control):
+  ```sh
+  AUDIO_B64="$(base64 -w0 sample.wav)"
+  curl -sS "$WORKER_URL/status"
+  curl -sS -X POST "$WORKER_URL/stt" -H 'Content-Type: application/json' \
+    --data "{\"mimeType\":\"audio/wav\",\"language\":\"hi\",\"audio\":\"$AUDIO_B64\"}"
+  curl -sS -X POST "$WORKER_URL/stt" -H 'Content-Type: application/json' \
+    --data "{\"mimeType\":\"audio/wav\",\"language\":\"en\",\"audio\":\"$AUDIO_B64\"}"
+  ```
+- A71 physical testing remains a user-run release checklist; repository CI cannot certify Bluetooth routing, microphone quality, or TTS timing.

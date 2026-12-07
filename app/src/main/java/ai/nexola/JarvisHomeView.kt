@@ -229,6 +229,12 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         }
         panelRow.addView(wakeSwitch)
         root.addView(panelRow, match())
+        root.addView(TextView(context).apply {
+            text = "Wake names armed: Nexula. Not trained (no model file): Jarvis, Ultron, Friday, Riya."
+            textSize = 10f
+            setTextColor(muted)
+            setPadding(dp(4), dp(8), dp(4), dp(2))
+        }, match())
     }
 
     private fun buildNavigation() {
