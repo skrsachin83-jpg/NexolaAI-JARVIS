@@ -27,7 +27,11 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
     var listener: Listener? = null
 
     private val root = LinearLayout(context)
-    private val cyan = NexulaTheme.CYAN
+    private var cyan = NexulaTheme.CYAN
+    private var activeAvatar: ai.nexola.jarvis.Avatar = ai.nexola.jarvis.Avatar.NEXULA
+    private lateinit var roleSummary: TextView
+    private lateinit var strengthsSummary: TextView
+    private lateinit var actionsContainer: LinearLayout
     private val white = NexulaTheme.TEXT_PRIMARY
     private val muted = NexulaTheme.TEXT_MUTED
     private val reactor = ai.nexola.jarvis.OrbView(context).apply { maxFps = 30 }
@@ -135,36 +139,68 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         }
         root.addView(avatarLabel, match())
 
-        root.addView(TextView(context).apply {
-            text = "VOICE  •  VISION  •  INTELLIGENCE"
-            textSize = 9f
-            letterSpacing = 0.16f
-            setTextColor(Color.rgb(117, 190, 221))
+        roleSummary = TextView(context).apply {
+            textSize = 11f
+            letterSpacing = 0.04f
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(4)
-            bottomMargin = dp(2)
-        })
+            setTextColor(cyan)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(5), 0, dp(2))
+        }
+        root.addView(roleSummary, match())
+        strengthsSummary = TextView(context).apply {
+            textSize = 9f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            setPadding(dp(8), dp(2), dp(8), dp(5))
+        }
+        root.addView(strengthsSummary, match())
     }
 
     private fun buildActions() {
-        root.addView(sectionTitle("COMMAND INTERFACE"), match())
-        val actions = listOf(
-            Triple("◉", "AI CHAT", "CHAT"),
-            Triple("⌁", "LIVE VOICE", "VOICE"),
-            Triple("◎", "VISION", "VISION"),
-            Triple("⌘", "PHONE CONTROL", "PHONE")
-        )
+        root.addView(sectionTitle("CHARACTER SPECIALTIES"), match())
+        actionsContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(actionsContainer, match())
+        renderActions(activeAvatar)
+    }
+
+    private fun renderActions(avatar: ai.nexola.jarvis.Avatar) {
+        if (!::actionsContainer.isInitialized) return
+        actionsContainer.removeAllViews()
+        val actions = when (avatar) {
+            ai.nexola.jarvis.Avatar.JARVIS -> listOf(
+                Triple("◷", "CALENDAR & DAILY BRIEF", "JARVIS_CALENDAR"),
+                Triple("⏱", "ALARMS & TIMERS", "JARVIS_TIMER"),
+                Triple("⌘", "PHONE ASSIST", "PHONE"),
+                Triple("▤", "MEMORY & NOTES", "JARVIS_MEMORY")
+            )
+            ai.nexola.jarvis.Avatar.FRIDAY -> listOf(
+                Triple("⌕", "LIVE WEB SEARCH", "FRIDAY_WEB"),
+                Triple("▶", "YOUTUBE DISCOVERY", "FRIDAY_YOUTUBE"),
+                Triple("文", "TRANSLATE & QUICK HELP", "FRIDAY_TRANSLATE"),
+                Triple("▣", "OPEN APPS", "PHONE")
+            )
+            ai.nexola.jarvis.Avatar.ULTRON -> listOf(
+                Triple("⌘", "DEEP CODE REVIEW", "ULTRON_CODE"),
+                Triple("∑", "MATH & LOGIC", "ULTRON_MATH"),
+                Triple("◇", "STRATEGY & PLANNING", "ULTRON_PLAN"),
+                Triple("▤", "FILE ANALYSIS", "ULTRON_FILE")
+            )
+            else -> listOf(
+                Triple("◉", "AI CHAT", "CHAT"),
+                Triple("⌁", "LIVE VOICE", "VOICE"),
+                Triple("◎", "VISION", "VISION"),
+                Triple("⌘", "PHONE CONTROL", "PHONE")
+            )
+        }
         for (i in actions.indices step 2) {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
             row.addView(actionPanel(actions[i].first, actions[i].second, actions[i].third), weightedParams())
-            if (i + 1 < actions.size) {
-                row.addView(actionPanel(actions[i + 1].first, actions[i + 1].second, actions[i + 1].third), weightedParams())
-            }
-            root.addView(row, match())
+            if (i + 1 < actions.size) row.addView(actionPanel(actions[i + 1].first, actions[i + 1].second, actions[i + 1].third), weightedParams())
+            actionsContainer.addView(row, match())
         }
     }
 
@@ -259,11 +295,32 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
     }
 
     fun setAvatar(avatar: ai.nexola.jarvis.Avatar) {
+        val previousAccent = cyan
         ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
         val lockedAvatar = ai.nexola.jarvis.OrbStateHolder.snap.avatar
+        activeAvatar = lockedAvatar
+        cyan = lockedAvatar.baseColor
         if (::avatarLabel.isInitialized) {
             avatarLabel.text = lockedAvatar.displayName.uppercase() + " CORE"
             avatarLabel.setTextColor(lockedAvatar.baseColor)
+        }
+        if (::roleSummary.isInitialized) {
+            roleSummary.text = lockedAvatar.roleTitle.uppercase()
+            roleSummary.setTextColor(lockedAvatar.baseColor)
+        }
+        if (::strengthsSummary.isInitialized) {
+            strengthsSummary.text = lockedAvatar.strengths.joinToString("  •  ")
+        }
+        if (::actionsContainer.isInitialized) renderActions(lockedAvatar)
+        recolorAccent(this, previousAccent, lockedAvatar.baseColor)
+    }
+
+    private fun recolorAccent(view: View, oldColor: Int, newColor: Int) {
+        if (view is TextView && view.currentTextColor == oldColor) view.setTextColor(newColor)
+        val drawable = view.background
+        if (drawable is GradientDrawable) drawable.setStroke(dp(1), newColor)
+        if (view is android.view.ViewGroup) {
+            for (index in 0 until view.childCount) recolorAccent(view.getChildAt(index), oldColor, newColor)
         }
     }
 
