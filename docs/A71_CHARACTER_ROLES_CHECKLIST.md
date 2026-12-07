@@ -1,8 +1,11 @@
-# Samsung Galaxy A71 — Character Roles Acceptance
-- [ ] Live Voice shows the selected character's small role line beneath its label.
-- [ ] Character picker shows each character's role title as a smaller second line.
-- [ ] JARVIS, FRIDAY, ULTRON, RIYA and NEXULA still speak with their own existing voices.
-- [ ] ULTRON keeps its existing dark sarcastic speaking style and RIYA keeps her existing persona limits.
-- [ ] ULTRON and RIYA do not initiate phone actions; verify this metadata-only phase does not change runtime enforcement.
-- [ ] DEVICE retains its existing behavior and maps to NEXULA metadata/voice.
-- [ ] Nothing appears on the home screen unless the character is explicitly called.
+# Samsung Galaxy A71 — Character Roles and Listening Acceptance
+- [ ] Live Voice and the character picker show the role title; DEVICE keeps its NEXULA mapping.
+- [ ] JARVIS, FRIDAY, ULTRON, RIYA and NEXULA retain their assigned voices and existing persona/call restrictions.
+- [ ] In an active session, say Nexula, Ultron, Jarvis, Friday and Riya one at a time; verify the correct character.
+- [ ] Say all five names inside natural Hindi/English sentences; verify only an explicit name switches character.
+- [ ] Repeat the five-name tests with Bluetooth OFF.
+- [ ] Turn Bluetooth ON with “Use headset mic” OFF; verify the built-in phone mic is used, then enable the setting and verify headset input.
+- [ ] Speak a normal Hindi/Hinglish sentence; verify Devanagari + Latin output and no Urdu/Telugu transcript reaches /chat.
+- [ ] Speak very quietly; clips under 250 ms are dropped and “आवाज़ बहुत धीमी है” is shown at most once per 10 seconds.
+- [ ] Stay silent for 10 seconds; verify no /chat request and no AI reply.
+- [ ] Use Voice Settings → Mic Test; verify live level, clip length, reason, confidence and transcript are screen-only; verify TTS waits 250 ms and pre-roll preserves the first syllable.
