@@ -8,7 +8,8 @@ enum class EngineTier { FAST, BALANCED, DEEP }
 
 enum class ToolId {
     SET_TIMER, SET_ALARM, OPEN_APP, FLASHLIGHT, VOLUME, YOUTUBE_SEARCH,
-    WEB_SEARCH, CALENDAR_READ, MEMORY_SAVE, MEMORY_DELETE, DIAL, SMS_COMPOSE
+    WEB_SEARCH, CALENDAR_READ, MEMORY_SAVE, MEMORY_DELETE, DIAL, SMS_COMPOSE,
+    WEATHER_SEARCH, LOCATION_READ, NAVIGATION, CALENDAR_WRITE, BATTERY_READ, FILE_ANALYSIS, VISION_ANALYZE, MEETING_NOTES
 }
 
 private const val TAG_RULE =
@@ -67,7 +68,7 @@ enum class Avatar(
         roleTitle = "निजी सचिव",
         strengths = listOf("कैलेंडर पढ़ना", "अलार्म और टाइमर", "मेमोरी व दैनिक ब्रीफ"),
         engineTier = EngineTier.BALANCED,
-        allowedTools = setOf(ToolId.SET_TIMER, ToolId.SET_ALARM, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME, ToolId.CALENDAR_READ, ToolId.MEMORY_SAVE, ToolId.MEMORY_DELETE, ToolId.DIAL, ToolId.SMS_COMPOSE)
+        allowedTools = setOf(ToolId.SET_TIMER, ToolId.SET_ALARM, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME, ToolId.CALENDAR_READ, ToolId.CALENDAR_WRITE, ToolId.MEMORY_SAVE, ToolId.MEMORY_DELETE, ToolId.DIAL, ToolId.SMS_COMPOSE, ToolId.BATTERY_READ, ToolId.MEETING_NOTES)
     ),
     NEXULA(
         displayName = "Nexula",
@@ -111,7 +112,7 @@ enum class Avatar(
         roleTitle = "तेज़ मददगार",
         strengths = listOf("तेज़ जवाब", "वेब और YouTube खोज", "अनुवाद और ऐप खोलना"),
         engineTier = EngineTier.FAST,
-        allowedTools = setOf(ToolId.SET_TIMER, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME, ToolId.YOUTUBE_SEARCH, ToolId.WEB_SEARCH)
+        allowedTools = setOf(ToolId.SET_TIMER, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME, ToolId.YOUTUBE_SEARCH, ToolId.WEB_SEARCH, ToolId.WEATHER_SEARCH)
     ),
     ULTRON(
         displayName = "Ultron",
@@ -135,7 +136,7 @@ enum class Avatar(
         roleTitle = "गहरा सोचने वाला",
         strengths = listOf("कोड और गणित", "योजना व चरण-दर-चरण विश्लेषण", "सीधी आलोचना"),
         engineTier = EngineTier.DEEP,
-        allowedTools = emptySet()
+        allowedTools = setOf(ToolId.FILE_ANALYSIS)
     ),
     RIYA(
         displayName = "Riya",
