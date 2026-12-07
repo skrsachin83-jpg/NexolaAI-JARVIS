@@ -967,6 +967,8 @@ class MainActivity : Activity() {
         val payload = JSONObject()
             .put("userId", userId)
             .put("conversationId", conversationId)
+            .put("avatar", selectedAvatar().name.lowercase(Locale.ROOT))
+            .put("systemPrompt", getPersonalityInstruction())
             .put("message", message)
             .put("messages", messages)
 
