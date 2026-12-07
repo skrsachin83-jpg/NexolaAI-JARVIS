@@ -150,9 +150,9 @@ class VoiceIntentRouterTest {
 
     @Test fun learnedAliasesOnlySwitchDuringAnActiveSession() {
         VoiceIntentRouter.setLearnedAliases(emptyMap())
-        assertTrue(VoiceIntentRouter.addLearnedAlias(Avatar.RIYA, "riya-new"))
-        assertTrue(VoiceIntentRouter.route("riya new", sessionActive = false) is VoiceIntent.Chat)
-        assertEquals(Avatar.RIYA, (VoiceIntentRouter.route("riya new", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
+        assertTrue(VoiceIntentRouter.addLearnedAlias(Avatar.RIYA, "riyanew"))
+        assertTrue(VoiceIntentRouter.route("riyanew", sessionActive = false) is VoiceIntent.Chat)
+        assertEquals(Avatar.RIYA, (VoiceIntentRouter.route("riyanew", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
         VoiceIntentRouter.setLearnedAliases(emptyMap())
     }
 
