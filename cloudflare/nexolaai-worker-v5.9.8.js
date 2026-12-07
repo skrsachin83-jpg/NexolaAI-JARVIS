@@ -422,6 +422,8 @@ async function generateReply(env, system, messages, mode, last, hasWeb, avatar =
   else if (mode === "gemini") order = ["gemini", "cloudflare", "openai", "claude"];
   else if (mode === "free") order = ["cloudflare", "gemini"];
   else if (avatar === "riya") order = ["gemini", "cloudflare"];
+  else if (avatar === "friday") order = ["gemini", "cloudflare", "nvidia", "openai", "claude"];
+  else if (avatar === "ultron") order = ["nvidia", "claude", "openai", "gemini", "cloudflare"];
   else order = routeOrder(env, route);
   order = order.filter(name => available[name]);
   const errors = [];
