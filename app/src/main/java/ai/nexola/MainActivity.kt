@@ -1381,7 +1381,8 @@ speechRecognizerActive = false
     }
 
     private fun saveLastSttResult(reason: String) {
-        prefs.edit().putString("last_stt_result", reason.replace(Regex("\\s+"), " ").take(60)).apply()
+        lastSttReasonText = reason.replace(Regex("\\s+"), " ").take(60)
+        if (!micTestMode) prefs.edit().putString("last_stt_result", lastSttReasonText).apply()
     }
 
     private fun transcribeWav(wav: ByteArray): String {
@@ -1395,6 +1396,8 @@ speechRecognizerActive = false
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             val json = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
             val text = json.optString("text").trim()
+            val confidence = if (json.has("confidence") && !json.isNull("confidence")) json.optDouble("confidence") else Double.NaN
+            lastSttConfidenceText = if (confidence.isFinite()) String.format(Locale.US, "%.2f", confidence) else "Unavailable"
             var reason = json.optString("reason").trim().ifBlank { if (code in 200..299 && text.isNotBlank()) "ok" else "worker $code" }
             if (code !in 200..299) {
                 saveLastSttResult(reason)
@@ -1406,6 +1409,7 @@ speechRecognizerActive = false
                 return ""
             }
             saveLastSttResult("ok")
+            if (micTestMode) lastSttTranscriptText = text
             return text
         } catch (e: Exception) {
             if (e.message?.startsWith("STT:") == true) throw e
@@ -1415,12 +1419,18 @@ speechRecognizerActive = false
     }
 
     private fun scheduleSpeechRetry() {
-        if (!voiceSession && !wakeConversation) {
+        if (!voiceSession && !wakeConversation && !micTestMode) {
             finishConversationCycle()
             return
         }
         sttErrorStreak++
         if (sttErrorStreak >= 3) {
+            if (micTestMode) {
+                sttErrorStreak = 0
+                lastSttReasonText = "Repeated capture errors"
+                refreshMicTestDisplay()
+                return
+            }
             if (voiceSession) stopVoiceSession() else finishConversationCycle()
             showToast("आवाज़ पहचान नहीं हो सकी। फिर से Nexula बोलकर कोशिश करें।")
             sttErrorStreak = 0
@@ -1428,7 +1438,7 @@ speechRecognizerActive = false
         }
         voiceView?.setVoiceStatus("आवाज़ साफ़ नहीं मिली — फिर से सुन रहा हूँ")
         speechHandler.postDelayed({
-            if (voiceSession || wakeConversation) startSpeech()
+            if (voiceSession || wakeConversation || micTestMode) startSpeech()
         }, 650L)
     }
 
@@ -1607,6 +1617,7 @@ speechRecognizerActive = false
 
     private fun onSpeechOutputComplete() {
         ttsSpeaking = false
+        lastTtsEndAt = SystemClock.elapsedRealtime()
         if (speechRecognizerActive) {
             stopSpeechCapture()
             speechRecognizerActive = false
@@ -1630,6 +1641,7 @@ speechRecognizerActive = false
 
     private fun onSpeechOutputFailure(voiceAvatar: Avatar, reason: String) {
         ttsSpeaking = false
+        lastTtsEndAt = SystemClock.elapsedRealtime()
         listenAfterSpeech = false
         if (speechRecognizerActive) {
             stopSpeechCapture()
@@ -2206,20 +2218,37 @@ speechRecognizerActive = false
             "DEVICE  →  NEXULA / same Voice Studio assignment"
         ).joinToString("\n")
 
+        val options = arrayOf(
+            "Speech language",
+            "Microphone test",
+            "Use headset mic: " + if (prefs.getBoolean("use_headset_mic", false)) "ON" else "OFF",
+            "Learned names"
+        )
         AlertDialog.Builder(this)
-            .setTitle("Locked Avatar Voices")
+            .setTitle("Voice Settings — Locked Avatar Voices")
             .setMessage(
-                "Active avatar: ${selected.displayName}\n" +
-                    "Assigned voice: $voiceName\n\n" +
+                "Active avatar: " + selected.displayName + "\n" +
+                    "Assigned voice: " + voiceName + "\n\n" +
                     "Every avatar uses only its own saved Voice Studio voice ID.\n" +
                     "DEVICE uses the NEXULA assignment.\n" +
                     "No stock/prebuilt voice, random voice, pitch/speed substitution, or Android system TTS fallback is allowed.\n\n" +
-                    "Voice assignments:\n$assignments\n\n" +
-                    "Last STT result: ${prefs.getString("last_stt_result", "Not yet tested") ?: "Not yet tested"}\n\n" +
+                    "Voice assignments:\n" + assignments + "\n\n" +
+                    "Last STT result: " + (prefs.getString("last_stt_result", "Not yet tested") ?: "Not yet tested") + "\n\n" +
                     "Speaking style remains controlled by each avatar's existing persona profile."
             )
-            .setNeutralButton("Speech language") { _, _ -> showSpeechLanguageSetting() }
-            .setPositiveButton("OK", null)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> showSpeechLanguageSetting()
+                    1 -> showMicTestDialog()
+                    2 -> {
+                        val enabled = !prefs.getBoolean("use_headset_mic", false)
+                        prefs.edit().putBoolean("use_headset_mic", enabled).apply()
+                        showToast(if (enabled) "Headset mic enabled" else "Phone microphone preferred")
+                    }
+                    3 -> showLearnedNames()
+                }
+            }
+            .setPositiveButton("Close", null)
             .show()
     }
 
