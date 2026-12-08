@@ -395,6 +395,10 @@ class MainActivity : Activity() {
                 ) {
                     analyzeImage(imageUri, question)
                 }
+
+                override fun onCreateImage(imageUri: Uri?, prompt: String, edit: Boolean) {
+                    createCreativeImage(imageUri, prompt, edit)
+                }
             }
         }
 
@@ -2684,6 +2688,84 @@ speechRecognizerActive = false
             runOnUiThread {
                 visionView?.setAnalysisResult(answer)
                 visionView?.setAnalysisEnabled(true)
+            }
+        }
+    }
+
+    private fun createCreativeImage(imageUri: Uri?, prompt: String, edit: Boolean) {
+        if (isSending) {
+            showToast("Nexula अभी एक request पूरी कर रही है।")
+            return
+        }
+        isSending = true
+        visionView?.setCreativeEnabled(false)
+        visionView?.setAnalysisResult(if (edit) "फोटो edit हो रही है..." else "नई AI तस्वीर बनाई जा रही है...")
+        thread {
+            val response = try {
+                var encodedImage: String? = null
+                if (edit) {
+                    val uri = imageUri ?: throw IllegalArgumentException("Edit के लिए फोटो चुनना जरूरी है।")
+                    val source = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Selected photo पढ़ी नहीं जा सकी।")
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("यह valid image नहीं है।")
+                    var sample = 1
+                    while (bounds.outWidth / sample > 1400 || bounds.outHeight / sample > 1400) sample *= 2
+                    val bitmap = BitmapFactory.decodeByteArray(source, 0, source.size,
+                        BitmapFactory.Options().apply { inSampleSize = sample })
+                        ?: throw IllegalStateException("Photo decode नहीं हो सकी।")
+                    val output = ByteArrayOutputStream()
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output)
+                    bitmap.recycle()
+                    encodedImage = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                }
+                val payload = JSONObject()
+                    .put("mode", if (edit) "edit" else "generate")
+                    .put("prompt", prompt.take(2000))
+                if (encodedImage != null) {
+                    payload.put("imageBase64", encodedImage)
+                    payload.put("mimeType", "image/jpeg")
+                }
+                val conn = URL("$api/creative").openConnection() as HttpURLConnection
+                try {
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 20000
+                    conn.readTimeout = 120000
+                    conn.doOutput = true
+                    conn.setRequestProperty("Origin", origin)
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() } ?: "Empty response"
+                    val json = try { JSONObject(body) } catch (_: Exception) { null }
+                    if (code !in 200..299) {
+                        val error = json?.optString("error")?.takeIf { it.isNotBlank() } ?: body.take(260)
+                        throw IllegalStateException("Creative API HTTP $code: $error")
+                    }
+                    val artifact = json?.optJSONArray("artifacts")?.optJSONObject(0)
+                    val image = json?.optString("imageBase64")?.takeIf { it.isNotBlank() }
+                        ?: artifact?.optString("base64")?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("NVIDIA ने कोई image वापस नहीं की।")
+                    val model = json?.optString("model")?.takeIf { it.isNotBlank() } ?: "NVIDIA Image"
+                    Pair(image, model)
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (error: Exception) {
+                null to (error.message ?: "Unknown creative error")
+            }
+            runOnUiThread {
+                isSending = false
+                visionView?.setCreativeEnabled(true)
+                val image = response.first
+                if (image != null) {
+                    visionView?.setGeneratedImage(image)
+                    visionView?.setAnalysisResult("तस्वीर तैयार है। Model: ${response.second}")
+                } else {
+                    visionView?.setAnalysisResult("Creative Studio error: ${response.second}")
+                }
             }
         }
     }
