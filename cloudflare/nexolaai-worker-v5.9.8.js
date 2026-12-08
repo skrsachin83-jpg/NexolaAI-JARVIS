@@ -1022,7 +1022,7 @@ async function handleVision(request, env, cors) {
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
   const input = parsed.body || {};
-  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image\/[^;]+;base64,/, "");
+  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image[^;]*;base64,/, "");
   const mimeType = String(input.mimeType || "image/jpeg").toLowerCase();
   const question = String(input.question || "Describe this image and read any visible text.").trim().slice(0, 2000);
   if (!imageBase64) return json({ error: "imageBase64 is required" }, 400, cors);
