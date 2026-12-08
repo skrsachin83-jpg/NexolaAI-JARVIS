@@ -163,7 +163,8 @@ async function rateLimit(env, ip, route) {
     ttshumanriya: 240,
     stt: 240,
     vision: 30,
-    document: 20
+    document: 20,
+    creative: 8
   };
   const setting = routeKey.startsWith("tts-human")
     ? "RATE_LIMIT_TTS_HUMAN_PER_HOUR"
@@ -1057,6 +1058,75 @@ async function handleVision(request, env, cors) {
   return json({ ok: true, reply, model }, 200, cors);
 }
 
+/* ---------------- POST /creative — NVIDIA FLUX.2 Klein image generation/editing ---------------- */
+async function handleCreative(request, env, cors) {
+  if (!env.NVIDIA_API_KEY) return json({ error: "NVIDIA_API_KEY is not configured" }, 503, cors);
+  const parsed = await readJson(request, cors);
+  if (parsed.error) return parsed.error;
+  const input = parsed.body || {};
+  const mode = String(input.mode || "generate").toLowerCase();
+  const prompt = String(input.prompt || "").trim().slice(0, 2000);
+  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image\\/[^;]+;base64,/, "");
+  const mimeType = String(input.mimeType || "image/jpeg").toLowerCase();
+  if (!["generate", "edit"].includes(mode)) return json({ error: "mode must be generate or edit" }, 400, cors);
+  if (!prompt) return json({ error: "prompt is required" }, 400, cors);
+  if (mode === "edit" && !imageBase64) return json({ error: "An input image is required for edit mode" }, 400, cors);
+  if (imageBase64 && !["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+    return json({ error: "Only JPEG, PNG and WebP input images are supported" }, 415, cors);
+  }
+  if (imageBase64.length > 6_500_000) return json({ error: "Image too large; choose a smaller image" }, 413, cors);
+  if (imageBase64 && !/^[A-Za-z0-9+/]*={0,2}$/.test(imageBase64)) {
+    return json({ error: "Malformed imageBase64" }, 400, cors);
+  }
+  const model = String(env.NVIDIA_IMAGE_MODEL || "black-forest-labs/flux.2-klein-4b");
+  const endpoint = String(env.NVIDIA_IMAGE_ENDPOINT ||
+    "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b");
+  if (!endpoint.startsWith("https://ai.api.nvidia.com/")) {
+    return json({ error: "NVIDIA_IMAGE_ENDPOINT must use the official NVIDIA API host" }, 500, cors);
+  }
+  const requestBody = { prompt, width: 1024, height: 1024, steps: 4 };
+  if (mode === "edit") {
+    requestBody.mode = "Image Editing";
+    requestBody.image = "data:" + mimeType + ";base64," + imageBase64;
+  }
+  let upstream;
+  try {
+    upstream = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": "Bearer " + env.NVIDIA_API_KEY
+      },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(110000)
+    });
+  } catch (error) {
+    return json({ error: "NVIDIA image service connection failed", detail: scrub(error?.message) }, 502, cors);
+  }
+  if (!upstream.ok) {
+    const err = await apiError("NVIDIA FLUX.2 Klein", upstream);
+    return json({ error: err.message }, upstream.status, cors);
+  }
+  const result = await upstream.json().catch(() => ({}));
+  const artifact = result?.artifacts?.[0];
+  const image = typeof artifact?.base64 === "string" ? artifact.base64 : "";
+  if (!image || artifact?.finishReason === "CONTENT_FILTERED" || artifact?.finishReason === "ERROR") {
+    return json({
+      error: artifact?.finishReason === "CONTENT_FILTERED"
+        ? "NVIDIA ने इस image request को content safety के कारण रोक दिया।"
+        : "NVIDIA image service ने usable image नहीं लौटाई।"
+    }, 502, cors);
+  }
+  if (image.length > 12_000_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(image)) {
+    return json({ error: "NVIDIA returned an invalid image payload" }, 502, cors);
+  }
+  return json({
+    ok: true, mode, model, mimeType: "image/jpeg", imageBase64: image,
+    finishReason: artifact.finishReason || "SUCCESS"
+  }, 200, cors);
+}
+
 /* ---------------- POST /document — PDF analysis via Gemini ---------------- */
 async function handleDocument(request, env, cors) {
   if (!env.GEMINI_API_KEY) return json({ error: "GEMINI_API_KEY is not configured" }, 503, cors);
@@ -1383,14 +1453,14 @@ function statusPayload(env) {
     status: "running",
     voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES), deviceUses: "nexula" },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
-    endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/document"],
+    endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/creative", "/document"],
     stt: { engine: lastSttEngine, deepgramBlocked: Date.now() < deepgramBlockedUntil, geminiDailyLimit: geminiSttLimit(env), geminiDailyCount: geminiSttDay === istDayKey() ? geminiSttCount : 0 },
     deepgramKeyFormat: deepgramApiKey(env).valid ? "ok" : "malformed",
     configured: {
       origin: allowedOrigins(env).length > 0,
       db: !!env.DB,
       cloudflare: !!env.AI,
-      nvidia: !!env.NVIDIA_API_KEY,
+      nvidia: !!env.NVIDIA_API_KEY,\n      nvidiaImage: !!env.NVIDIA_API_KEY,
       deepgram: !!env.DEEPGRAM_API_KEY,
       claude: !!(env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY),
       openai: !!env.OPENAI_API_KEY,
@@ -1452,7 +1522,7 @@ export default {
         case "/tts-human/nexula": return await handleTtsHuman(request, env, cors, "nexula");
         case "/tts-human/riya": return await handleTtsHuman(request, env, cors, "riya");
         case "/stt": return await handleSTT(request, env, cors);
-        case "/vision": return await handleVision(request, env, cors);
+        case "/vision": return await handleVision(request, env, cors);\n        case "/creative": return await handleCreative(request, env, cors);
         case "/document": return await handleDocument(request, env, cors);
         default: return json({ error: "Not found" }, 404, cors);
       }
