@@ -279,7 +279,7 @@ class MainActivity : Activity() {
             val voiceAvatar = voiceAvatarFor(avatar)
             if (prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)) return@forEach
             if (avatar == ai.nexola.jarvis.Avatar.NEXULA) {
-                voice.prefetchQuick(smartCore.cleanForSpeech(if (voiceAvatar == ai.nexola.jarvis.Avatar.NEXULA) "Welcome Sir, Nexula is online." else voiceAvatar.bootLine), voiceAvatar)
+                voice.prefetchQuick(smartCore.cleanForSpeech("Welcome Sir, Nexula is online."), voiceAvatar)
             }
             (avatar.wakeLines + avatar.bootLine).distinct().forEach { line ->
                 voice.prefetchQuick(smartCore.cleanForSpeech(line), voiceAvatar)
