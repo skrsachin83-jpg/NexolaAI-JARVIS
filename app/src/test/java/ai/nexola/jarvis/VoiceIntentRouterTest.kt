@@ -36,8 +36,8 @@ class VoiceIntentRouterTest {
         assertTrue(Avatar.FRIDAY.personalityPrompt.contains("playful energy"))
         assertTrue(Avatar.ULTRON.personalityPrompt.contains("philosophically sarcastic"))
         assertTrue(Avatar.ULTRON.personalityPrompt.contains("playful and non-threatening"))
-        assertEquals("इंसान", Avatar.ULTRON.address)
-        assertTrue(Avatar.ULTRON.wakeLines.first().contains("इंसान"))
+        assertEquals("सर", Avatar.ULTRON.address)
+        assertTrue(Avatar.ULTRON.wakeLines.first().contains("सर"))
         assertTrue(Avatar.ULTRON.speechPitch > 0.7f)
         assertTrue(Avatar.ULTRON.speechRate >= 0.85f)
         assertTrue(Avatar.FRIDAY.personalityPrompt.contains("playful"))
@@ -83,6 +83,10 @@ class VoiceIntentRouterTest {
         assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("चुप हो जाओ", sessionActive = true))
         assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("stop talking", sessionActive = true))
         assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("बोलना बंद करो", sessionActive = true))
+        assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("रुक जा", sessionActive = true))
+        assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("stop now", sessionActive = true))
+        assertEquals(VoiceIntent.EndSession, VoiceIntentRouter.route("बंद हो जा", sessionActive = true))
+        assertEquals(VoiceIntent.EndSession, VoiceIntentRouter.route("Friday stop", sessionActive = true))
     }
 
     @Test fun endSessionCommandStopsLiveVoice() {
