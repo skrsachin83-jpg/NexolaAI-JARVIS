@@ -36,7 +36,9 @@
     <application
         android:allowBackup="true"
         android:label="NexolaAI"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:icon="@mipmap/nexula_launcher"
+        android:roundIcon="@mipmap/nexula_launcher"
+        android:theme="@style/AppLaunchTheme"
         android:usesCleartextTraffic="false">
 
         <activity
