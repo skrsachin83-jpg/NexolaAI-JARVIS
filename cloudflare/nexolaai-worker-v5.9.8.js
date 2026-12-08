@@ -1123,7 +1123,7 @@ async function handleCreative(request, env, cors) {
   if (imageBase64 && !/^[A-Za-z0-9+/]*={0,2}$/.test(imageBase64)) {
     return json({ error: "Malformed imageBase64" }, 400, cors);
   }
-  const model = String(env.NVIDIA_IMAGE_MODEL || "black-forest-labs/flux.2-klein-4b");
+  const model = "black-forest-labs/flux.2-klein-4b";
   const endpoint = String(env.NVIDIA_IMAGE_ENDPOINT ||
     "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b");
   if (!endpoint.startsWith("https://ai.api.nvidia.com/")) {
