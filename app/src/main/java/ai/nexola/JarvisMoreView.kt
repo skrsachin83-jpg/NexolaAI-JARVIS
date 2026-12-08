@@ -111,8 +111,8 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "AVATAR SETTINGS",
             "Choose the active Nexula character or Device profile", "AVATAR_SETTINGS")
 
-        addOption(list, "SOUND EFFECTS",
-            "Manage interface interaction sounds", "SOUND_SETTINGS")
+        addOption(list, "DEVICE SOUND SETTINGS",
+            "Open Android system sound and volume settings", "SOUND_SETTINGS")
 
         addSection(list, "AI & MEMORY")
 
