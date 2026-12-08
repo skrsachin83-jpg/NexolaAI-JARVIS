@@ -984,7 +984,7 @@ class MainActivity : Activity() {
     private fun getPersonalityInstruction(): String {
         val avatar = selectedAvatar()
         return """
-            You are ${avatar.displayName}, Sir's active AI character.
+            You are ${avatar.displayName}, the user's active AI character.
 
             LANGUAGE:
             - Reply ONLY in Hindi (Devanagari with common English words) or English.
@@ -1009,7 +1009,7 @@ class MainActivity : Activity() {
             - Maintain context using conversation messages.
             - Keep simple answers short and explain complex topics clearly.
             - Answer directly in the first sentence, without preamble or filler. Use 1–2 short sentences unless more detail is requested.
-            - Never guess. If unsure, reply only: "${avatar.address}, मुझे पता नहीं है।"
+            - Never guess. If unsure, reply only: "${avatar.unknownLine}"
             - Do not repeatedly introduce yourself.
         """.trimIndent()
     }
@@ -1425,7 +1425,7 @@ speechRecognizerActive = false
         if (lastRepeatPromptAt != 0L && now - lastRepeatPromptAt < 10_000L) return
         lastRepeatPromptAt = now
         listenAfterSpeech = voiceSession || wakeConversation
-        speakText("सर, दोबारा बोलिए", selectedAvatar(), quick = true)
+        speakText("${selectedAvatar().address}, दोबारा बोलिए", selectedAvatar(), quick = true)
     }
 
     private fun refreshMicTestDisplay() {
@@ -1863,7 +1863,7 @@ speechRecognizerActive = false
         if (!hasAvatarTool(requiredTool)) return null
         val cmd = command.lowercase(Locale.ROOT).trim()
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
-        if (keyguard.isKeyguardLocked) return "Sir, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
+        if (keyguard.isKeyguardLocked) return "${selectedAvatar().address}, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
 
         val openWords = listOf(
             "open", "kholo", "khol", "kholna", "khol do",
@@ -1874,14 +1874,14 @@ speechRecognizerActive = false
         if (!confirmed && openWords.any { cmd.contains(it) }) {
             AlertDialog.Builder(this)
                 .setTitle("Confirm app action")
-                .setMessage("Sir, क्या मैं यह app खोलूँ?\n\n" + command)
+                .setMessage("${selectedAvatar().address}, क्या मैं यह app खोलूँ?\n\n" + command)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Confirm") { _, _ ->
                     val result = performPhoneAction(command, confirmed = true)
                     if (result != null) finishLocalReply(command, result)
                 }
                 .show()
-            return "Sir, app खोलने से पहले आपकी पुष्टि माँगी है।"
+            return "${selectedAvatar().address}, app खोलने से पहले आपकी पुष्टि माँगी है।"
         }
 
         deviceActions.handle(command, confirmed)?.let { return it }
@@ -1948,13 +1948,13 @@ speechRecognizerActive = false
                 }
 
                 if (success) {
-                    return "Sir, ${names.first()} खोल दिया है।"
+                    return "${selectedAvatar().address}, ${names.first()} खोल दिया है।"
                 }
 
                 return if (phoneControl.openWebSearch(names.first())) {
-                    "Sir, ${names.first()} के लिए web search खोली है।"
+                    "${selectedAvatar().address}, ${names.first()} के लिए web search खोली है।"
                 } else {
-                    "Sir, ${names.first()} खोलने में समस्या हुई।"
+                    "${selectedAvatar().address}, ${names.first()} खोलने में समस्या हुई।"
                 }
             }
         }
@@ -1962,7 +1962,7 @@ speechRecognizerActive = false
         return when {
             cmd.contains("camera") || cmd.contains("कैमरा") -> {
                 if (phoneControl.openCamera()) {
-                    "Sir, Camera खोल दिया है।"
+                    "${selectedAvatar().address}, Camera खोल दिया है।"
                 } else {
                     "Camera खोलने में समस्या हुई।"
                 }
@@ -1971,7 +1971,7 @@ speechRecognizerActive = false
             cmd.contains("settings") || cmd.contains("setting") ||
                 cmd.contains("सेटिंग") -> {
                 if (phoneControl.openSettings()) {
-                    "Sir, Settings खोल दी हैं।"
+                    "${selectedAvatar().address}, Settings खोल दी हैं।"
                 } else {
                     "Settings खोलने में समस्या हुई।"
                 }
@@ -1980,7 +1980,7 @@ speechRecognizerActive = false
             cmd.contains("gallery") || cmd.contains("photos") ||
                 cmd.contains("गैलरी") || cmd.contains("फोटो") -> {
                 if (phoneControl.openFilePicker()) {
-                    "Sir, Gallery खोल दी है।"
+                    "${selectedAvatar().address}, Gallery खोल दी है।"
                 } else {
                     "Gallery खोलने में समस्या हुई।"
                 }
@@ -1989,7 +1989,7 @@ speechRecognizerActive = false
             cmd.contains("dialer") || cmd.contains("phone app") ||
                 cmd.contains("फोन") || cmd.contains("डायलर") -> {
                 if (phoneControl.openDialer()) {
-                    "Sir, Phone Dialer खोल दिया है।"
+                    "${selectedAvatar().address}, Phone Dialer खोल दिया है।"
                 } else {
                     "Phone Dialer खोलने में समस्या हुई।"
                 }
