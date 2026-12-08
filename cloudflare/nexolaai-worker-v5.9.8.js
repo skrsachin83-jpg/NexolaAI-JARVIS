@@ -407,8 +407,10 @@ async function callNvidia(env, system, messages, heavy, meta) {
 
 /* ---------------- Smart provider router ---------------- */
 async function generateReply(env, system, messages, mode, last, hasWeb, avatar = "nexula") {
-  const route = classify(last, hasWeb);
-  const heavy = HEAVY_ROUTES.includes(route);
+  const route = avatar === "ultron" ? "code" :
+    (avatar === "friday" || avatar === "riya" ? "chat" : classify(last, hasWeb));
+  const heavy = avatar === "ultron" ? true :
+    ((avatar === "friday" || avatar === "riya") ? false : HEAVY_ROUTES.includes(route));
   const available = {
     claude: !!(env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY),
     openai: !!env.OPENAI_API_KEY,
@@ -422,9 +424,6 @@ async function generateReply(env, system, messages, mode, last, hasWeb, avatar =
   else if (mode === "openai") order = ["openai", "gemini", "cloudflare", "claude"];
   else if (mode === "gemini") order = ["gemini", "cloudflare", "openai", "claude"];
   else if (mode === "free") order = ["cloudflare", "gemini"];
-  else if (avatar === "riya") order = ["gemini", "cloudflare"];
-  else if (avatar === "friday") order = ["gemini", "cloudflare", "nvidia", "openai", "claude"];
-  else if (avatar === "ultron") order = ["nvidia", "claude", "openai", "gemini", "cloudflare"];
   else order = routeOrder(env, route);
   order = order.filter(name => available[name]);
   const errors = [];
@@ -454,11 +453,14 @@ async function handleChat(request, env, cors, ctx) {
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
   const body = parsed.body || {};
+  const requestedAvatar = String(body.avatar || "").trim().toLowerCase();
+  const avatar = ["jarvis", "nexula", "friday", "ultron", "riya", "device"].includes(requestedAvatar)
+    ? (requestedAvatar === "device" ? "nexula" : requestedAvatar)
+    : "nexula";
+  const clientSystemPrompt = typeof body.systemPrompt === "string" ? body.systemPrompt.trim().slice(0, 6000) : "";
+  const address = avatar === "friday" ? "बॉस" : avatar === "riya" ? "जान" : "सर";
   const userId = body.userId;
   if (!validUserId(userId)) return json({ error: "Invalid user" }, 400, cors);
-  const avatar = String(body.avatar || "nexula").trim().toLowerCase();
-  const allowedAvatars = new Set(["jarvis", "friday", "ultron", "nexula", "riya", "device"]);
-  if (!allowedAvatars.has(avatar)) return json({ error: "Unknown character" }, 400, cors);
   if (!Array.isArray(body.messages)) return json({ error: "messages missing" }, 400, cors);
   if (!env.DB) return json({ error: "D1 database binding missing" }, 503, cors);
 
@@ -485,12 +487,12 @@ async function handleChat(request, env, cors, ctx) {
     const table = avatar === "riya" ? "riya_memories" : "memories";
     await env.DB.prepare("INSERT INTO " + table + " (user_id, text, created) VALUES (?, ?, ?)")
       .bind(userId, fact, Date.now()).run();
-    return json({ reply: "ठीक है, मैंने याद रख लिया: " + fact.slice(0, 200), sources: [], avatar }, 200, cors);
+    return json({ reply: "ठीक है " + address + ", मैंने याद रख लिया: " + fact.slice(0, 200), sources: [], avatar }, 200, cors);
   }
   if (/सब भूल जाओ|forget everything/i.test(last)) {
     const table = avatar === "riya" ? "riya_memories" : "memories";
     await env.DB.prepare("DELETE FROM " + table + " WHERE user_id = ?").bind(userId).run();
-    return json({ reply: avatar === "riya" ? "ठीक है, RIYA की सहेजी गई यादें साफ़ कर दी गई हैं।" : "Sir, इस NexolaAI खाते की सहेजी गई यादें साफ़ कर दी गई हैं।", sources: [], avatar }, 200, cors);
+    return json({ reply: address + ", इस NexolaAI खाते की सहेजी गई यादें साफ़ कर दी गई हैं।", sources: [], avatar }, 200, cors);
   }
 
   const needSearch = last.length < 400 && SEARCH_RE.test(last);
@@ -507,13 +509,15 @@ async function handleChat(request, env, cors, ctx) {
   const webContext = sources.map((s, i) => "[" + (i + 1) + "] " + s.title + ": " + s.content).join("\n");
   const prepDone = Date.now();
   const istDate = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
-  const clientSystemPrompt = typeof body.systemPrompt === "string" ? body.systemPrompt.trim().slice(0, 12000) : "";
-  let system = SYSTEM_PROMPT + (clientSystemPrompt ? "\n\nACTIVE CHARACTER INSTRUCTIONS (avatar: " + avatar.toUpperCase() + "):\n" + clientSystemPrompt : "") + "\n\nआज की तारीख (IST): " + istDate;
+  let system = (clientSystemPrompt || SYSTEM_PROMPT) + "\n\nआज की तारीख (IST): " + istDate;
   if (memoryText) system += "\n\nउपयोगकर्ता की सहेजी गई बातें:\n" + memoryText;
   if (webContext) system += "\n\nताज़ा वेब जानकारी (ज़रूरत हो तो स्रोत का उल्लेख करो):\n" + webContext;
+  if (clientSystemPrompt) system += "\n\nWORKER RULES: केवल Hindi (Devanagari) या English में उत्तर दो। किसी phone/device/external action की सफलता का दावा तब तक मत करो जब तक संबंधित tool/action ने success confirm न किया हो। स्पष्ट अनुमति के बिना कोई irreversible action मत करो।";
 
-  const mode = forcedEngine ||
-    (["auto", "nvidia", "claude", "openai", "gemini", "free"].includes(body.engine) ? body.engine : "auto");
+  const explicitEngine = ["auto", "nvidia", "claude", "openai", "gemini", "free"].includes(body.engine)
+    ? body.engine
+    : "";
+  const mode = explicitEngine || forcedEngine || "auto";
   let output;
   try {
     output = await generateReply(env, system, messages, mode, last, sources.length > 0, avatar);
@@ -1496,6 +1500,7 @@ function statusPayload(env) {
     service: "NexolaAI",
     version: VERSION,
     status: "running",
+    characterPersona: true,
     voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES), deviceUses: "nexula" },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
     endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/creative", "/document"],

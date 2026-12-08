@@ -235,11 +235,11 @@ class MainActivity : Activity() {
 
         val savedHistory = smartCore.getHistory()
         if (savedHistory.isEmpty()) {
-            chatView?.addMessage("Nexula", "Welcome Sir, Nexula is online.", false)
+            chatView?.addMessage(selectedAvatar().displayName, if (selectedAvatar() == ai.nexola.jarvis.Avatar.NEXULA) "Welcome Sir, Nexula is online." else selectedAvatar().bootLine, false)
         } else {
             savedHistory.forEach { (role, content) ->
                 val isUser = role == "user"
-                chatView?.addMessage(if (isUser) "You" else "Nexula", content, isUser)
+                chatView?.addMessage(if (isUser) "You" else selectedAvatar().displayName, content, isUser)
             }
         }
 
@@ -728,7 +728,7 @@ class MainActivity : Activity() {
         sttErrorStreak = 0
 
         chatView?.addMessage("You", message, true)
-        voiceView?.addTranscript("Sir", message, true)
+        voiceView?.addTranscript(selectedAvatar().address, message, true)
 
         if (allowLocalCommands) {
             val startMeetingNotes = Regex(
@@ -808,16 +808,16 @@ class MainActivity : Activity() {
 
             val memoryReply = if (hasAvatarTool(ai.nexola.jarvis.ToolId.MEMORY_SAVE) ||
                 hasAvatarTool(ai.nexola.jarvis.ToolId.MEMORY_DELETE)) {
-                smartCore.forgetMemoryCommand(message)
-                    ?: smartCore.captureMemoryCommand(message)
-                    ?: smartCore.answerMemoryQuestion(message)
+                smartCore.forgetMemoryCommand(message, selectedAvatar().address, selectedAvatar().displayName)
+                    ?: smartCore.captureMemoryCommand(message, selectedAvatar().address, selectedAvatar().displayName)
+                    ?: smartCore.answerMemoryQuestion(message, selectedAvatar().address, selectedAvatar().displayName)
             } else null
             if (memoryReply != null) {
                 finishLocalReply(message, memoryReply)
                 return
             }
     
-            val localReply = smartCore.answerLocalTime(message)
+            val localReply = smartCore.answerLocalTime(message, selectedAvatar().address)
     
             if (localReply != null) {
                 finishLocalReply(message, localReply)
@@ -984,7 +984,7 @@ class MainActivity : Activity() {
     private fun getPersonalityInstruction(): String {
         val avatar = selectedAvatar()
         return """
-            You are ${avatar.displayName}, Sir's active AI character.
+            You are ${avatar.displayName}, the user's active AI character.
 
             LANGUAGE:
             - Reply ONLY in Hindi (Devanagari with common English words) or English.
@@ -999,7 +999,7 @@ class MainActivity : Activity() {
             - Your role title is ${avatar.roleTitle}; your declared strengths are: ${avatar.strengths.joinToString(", ")}.
             - Stay strongest in those specialties. For unrelated requests, help briefly and honestly suggest the more suitable character.
             - Never claim to have executed a phone action, opened an app, changed a setting, or accessed a calendar unless the Android action actually confirms success.
-            - Ultron is analysis-only and must never initiate device actions. Friday focuses on fast discovery/search/translation. Jarvis focuses on secretary and organizer tasks. Nexula coordinates general assistance and available tools.
+            - Ultron is analysis-only and must never initiate device actions. Friday focuses on fast discovery/search/translation. Jarvis focuses on secretary and organizer tasks. The coordinator character handles general assistance and available tools.
             - Tool availability is enforced by the app; do not invent tools or permissions.
             Your name is ${avatar.displayName}. Stay fully in this character's own identity, mannerisms, attitude and conversational style. Never introduce yourself as Nexula unless Nexula is the active character.
 
@@ -1009,7 +1009,7 @@ class MainActivity : Activity() {
             - Maintain context using conversation messages.
             - Keep simple answers short and explain complex topics clearly.
             - Answer directly in the first sentence, without preamble or filler. Use 1–2 short sentences unless more detail is requested.
-            - Never guess. If unsure, reply only: "${avatar.address}, मुझे पता नहीं है।"
+            - Never guess. If unsure, reply only: "${avatar.unknownLine}"
             - Do not repeatedly introduce yourself.
         """.trimIndent()
     }
@@ -1034,7 +1034,8 @@ class MainActivity : Activity() {
 
         val messages = smartCore.buildMessages(
             getPersonalityInstruction(),
-            message
+            message,
+            selectedAvatar().address
         )
 
         val payload = JSONObject()
@@ -1424,7 +1425,7 @@ speechRecognizerActive = false
         if (lastRepeatPromptAt != 0L && now - lastRepeatPromptAt < 10_000L) return
         lastRepeatPromptAt = now
         listenAfterSpeech = voiceSession || wakeConversation
-        speakText("सर, दोबारा बोलिए", selectedAvatar(), quick = true)
+        speakText("${selectedAvatar().address}, दोबारा बोलिए", selectedAvatar(), quick = true)
     }
 
     private fun refreshMicTestDisplay() {
@@ -1862,7 +1863,7 @@ speechRecognizerActive = false
         if (!hasAvatarTool(requiredTool)) return null
         val cmd = command.lowercase(Locale.ROOT).trim()
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
-        if (keyguard.isKeyguardLocked) return "Sir, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
+        if (keyguard.isKeyguardLocked) return "${selectedAvatar().address}, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
 
         val openWords = listOf(
             "open", "kholo", "khol", "kholna", "khol do",
@@ -1873,14 +1874,14 @@ speechRecognizerActive = false
         if (!confirmed && openWords.any { cmd.contains(it) }) {
             AlertDialog.Builder(this)
                 .setTitle("Confirm app action")
-                .setMessage("Sir, क्या मैं यह app खोलूँ?\n\n" + command)
+                .setMessage("${selectedAvatar().address}, क्या मैं यह app खोलूँ?\n\n" + command)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Confirm") { _, _ ->
                     val result = performPhoneAction(command, confirmed = true)
                     if (result != null) finishLocalReply(command, result)
                 }
                 .show()
-            return "Sir, app खोलने से पहले आपकी पुष्टि माँगी है।"
+            return "${selectedAvatar().address}, app खोलने से पहले आपकी पुष्टि माँगी है।"
         }
 
         deviceActions.handle(command, confirmed)?.let { return it }
@@ -1947,13 +1948,13 @@ speechRecognizerActive = false
                 }
 
                 if (success) {
-                    return "Sir, ${names.first()} खोल दिया है।"
+                    return "${selectedAvatar().address}, ${names.first()} खोल दिया है।"
                 }
 
                 return if (phoneControl.openWebSearch(names.first())) {
-                    "Sir, ${names.first()} के लिए web search खोली है।"
+                    "${selectedAvatar().address}, ${names.first()} के लिए web search खोली है।"
                 } else {
-                    "Sir, ${names.first()} खोलने में समस्या हुई।"
+                    "${selectedAvatar().address}, ${names.first()} खोलने में समस्या हुई।"
                 }
             }
         }
@@ -1961,7 +1962,7 @@ speechRecognizerActive = false
         return when {
             cmd.contains("camera") || cmd.contains("कैमरा") -> {
                 if (phoneControl.openCamera()) {
-                    "Sir, Camera खोल दिया है।"
+                    "${selectedAvatar().address}, Camera खोल दिया है।"
                 } else {
                     "Camera खोलने में समस्या हुई।"
                 }
@@ -1970,7 +1971,7 @@ speechRecognizerActive = false
             cmd.contains("settings") || cmd.contains("setting") ||
                 cmd.contains("सेटिंग") -> {
                 if (phoneControl.openSettings()) {
-                    "Sir, Settings खोल दी हैं।"
+                    "${selectedAvatar().address}, Settings खोल दी हैं।"
                 } else {
                     "Settings खोलने में समस्या हुई।"
                 }
@@ -1979,7 +1980,7 @@ speechRecognizerActive = false
             cmd.contains("gallery") || cmd.contains("photos") ||
                 cmd.contains("गैलरी") || cmd.contains("फोटो") -> {
                 if (phoneControl.openFilePicker()) {
-                    "Sir, Gallery खोल दी है।"
+                    "${selectedAvatar().address}, Gallery खोल दी है।"
                 } else {
                     "Gallery खोलने में समस्या हुई।"
                 }
@@ -1988,7 +1989,7 @@ speechRecognizerActive = false
             cmd.contains("dialer") || cmd.contains("phone app") ||
                 cmd.contains("फोन") || cmd.contains("डायलर") -> {
                 if (phoneControl.openDialer()) {
-                    "Sir, Phone Dialer खोल दिया है।"
+                    "${selectedAvatar().address}, Phone Dialer खोल दिया है।"
                 } else {
                     "Phone Dialer खोलने में समस्या हुई।"
                 }
@@ -2257,7 +2258,7 @@ speechRecognizerActive = false
             "अभी कोई saved conversation नहीं है।"
         } else {
             history.takeLast(30).joinToString("\n\n") { (role, content) ->
-                (if (role == "user") "Sir" else "Nexula") + ": " + content
+                (if (role == "user") selectedAvatar().address else selectedAvatar().displayName) + ": " + content
             }
         }
         AlertDialog.Builder(this)
@@ -2271,7 +2272,7 @@ speechRecognizerActive = false
                     .setPositiveButton("Clear") { _, _ ->
                         smartCore.clearHistory()
                         chatView?.clearMessages()
-                        chatView?.addMessage("Nexula", "Welcome Sir, Nexula is online.", false)
+                        chatView?.addMessage(selectedAvatar().displayName, if (selectedAvatar() == ai.nexola.jarvis.Avatar.NEXULA) "Welcome Sir, Nexula is online." else selectedAvatar().bootLine, false)
                         showToast("Chat history साफ कर दी गई।")
                     }
                     .show()
@@ -2541,7 +2542,7 @@ speechRecognizerActive = false
                     if (bytes.size > 1_000_000) throw IllegalStateException("Text file 1 MB से बड़ी है। छोटी file चुनें।")
                     val content = String(bytes, Charsets.UTF_8).take(60000)
                     runOnUiThread {
-                        sendMessage("Sir, इस document का विश्लेषण करें: $name\n\nDOCUMENT CONTENT:\n$content", allowLocalCommands = false)
+                        sendMessage("${selectedAvatar().address}, इस document का विश्लेषण करें: $name\n\nDOCUMENT CONTENT:\n$content", allowLocalCommands = false)
                     }
                 } else if (mime == "application/pdf" || extension == "pdf") {
                     if (bytes.size > 5_000_000) throw IllegalStateException("PDF 5 MB से बड़ी है। छोटी PDF चुनें।")
@@ -2605,7 +2606,7 @@ speechRecognizerActive = false
             chatView?.showThinking(false)
             chatView?.setInputEnabled(true)
             homeView?.setHudState(JarvisHUD.State.IDLE)
-            chatView?.addMessage("Nexula", answer, false)
+            chatView?.addMessage(selectedAvatar().displayName, answer, false)
             smartCore.saveTurn("Analyze attached PDF: $fileName", answer)
             speakText(answer)
         }
@@ -2637,7 +2638,7 @@ speechRecognizerActive = false
 
     private fun analyzeImage(imageUri: Uri, question: String) {
         visionView?.setAnalysisEnabled(false)
-        visionView?.setAnalysisResult("Sir, image को सुरक्षित रूप से तैयार करके AI Vision को भेज रहा हूँ...")
+        visionView?.setAnalysisResult("${selectedAvatar().address}, image को सुरक्षित रूप से तैयार करके AI Vision को भेज रहा हूँ...")
         thread {
             val answer = try {
                 val source = contentResolver.openInputStream(imageUri)?.use { it.readBytes() }

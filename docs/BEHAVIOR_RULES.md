@@ -230,3 +230,15 @@ Every speaking character retains its original personality text and TAG_RULE; one
     --data "{\"mimeType\":\"audio/wav\",\"language\":\"en\",\"audio\":\"$AUDIO_B64\"}"
   ```
 - A71 physical testing remains a user-run release checklist; repository CI cannot certify Bluetooth routing, microphone quality, or TTS timing.
+
+
+## X. Listening and response rules
+48. Ask once: never re-ask for information already given in the active session; ask only what the task cannot proceed without, one question at a time.
+49. Local first: commands already routed locally (time, date, battery, flashlight, volume, timer/alarm, open app, YouTube search, memory) never go to /chat.
+50. Interrupt words: "रुको" or "बस" said alone stop speech and keep the character in LISTENING; "चुप", "बंद", "stop", "cancel" keep their existing behavior (rule 13).
+51. Short report: after a safe action, confirm in at most 6 words, for example "हो गया, सर।". Phone actions still require confirmation (rule 10).
+52. Direct answer: the first sentence is the answer, at most 12 words; never open with filler such as "जी ज़रूर" or "बिलकुल", never restate the question; at most 3 sentences in total.
+53. Unknown: if the answer is not known, or live data is needed (weather, score, price, news) and no search tool is available, the first sentence is exactly the character's unknownLine, for example "सर, मुझे पता नहीं है।"; one short next step may follow; never guess or invent facts.
+54. No false claims: say a task is done only after the tool returned success; otherwise say it did not work and give the reason in one sentence.
+55. Original language: never quote film dialogue or famous lines; every character speaks in its own original words.
+56. Out of role: help briefly if safe, then name the better character in one sentence; never switch character automatically (rule 5).

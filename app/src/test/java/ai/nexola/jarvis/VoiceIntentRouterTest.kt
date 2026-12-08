@@ -35,7 +35,7 @@ class VoiceIntentRouterTest {
         assertTrue(Avatar.FRIDAY.personalityPrompt.contains("lightly sassy"))
         assertTrue(Avatar.FRIDAY.personalityPrompt.contains("playful energy"))
         assertTrue(Avatar.ULTRON.personalityPrompt.contains("philosophically sarcastic"))
-        assertTrue(Avatar.ULTRON.personalityPrompt.contains("playful and non-threatening"))
+        assertTrue(Avatar.ULTRON.personalityPrompt.contains("never threatening or hostile"))
         assertEquals("सर", Avatar.ULTRON.address)
         assertTrue(Avatar.ULTRON.wakeLines.first().contains("सर"))
         assertTrue(Avatar.ULTRON.speechPitch > 0.7f)
