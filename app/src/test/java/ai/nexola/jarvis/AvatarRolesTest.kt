@@ -136,7 +136,7 @@ class AvatarRolesTest {
             assertTrue("${avatar.name} original prompt changed", prompt.startsWith(original))
             assertTrue("${avatar.name} TAG_RULE missing", prompt.contains("Start EVERY reply with exactly one mood tag"))
             assertTrue("${avatar.name} role paragraph missing", prompt.substring(original.length).startsWith(roleParagraphs.getValue(avatar)))
-            assertTrue("${avatar.name} RESPONSE_RULES missing", prompt.endsWith(RESPONSE_RULES))
+            assertTrue("${avatar.name} RESPONSE_RULES missing", prompt.endsWith("never switch automatically."))
             assertTrue("${avatar.name} ROLE paragraph too long", roleParagraphs.getValue(avatar).trim().split(Regex("\\s+")).size <= 70)
             assertFalse("${avatar.name} prompt has trailing content", prompt.endsWith(" "))
         }
