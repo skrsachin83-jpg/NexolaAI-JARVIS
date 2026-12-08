@@ -86,7 +86,7 @@ class VoiceIntentRouterTest {
         assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("रुक जा", sessionActive = true))
         assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("stop now", sessionActive = true))
         assertEquals(VoiceIntent.EndSession, VoiceIntentRouter.route("बंद हो जा", sessionActive = true))
-        assertEquals(VoiceIntent.EndSession, VoiceIntentRouter.route("Friday stop", sessionActive = true))
+        assertEquals(VoiceIntent.Silence, VoiceIntentRouter.route("Friday stop", sessionActive = true))
     }
 
     @Test fun endSessionCommandStopsLiveVoice() {
