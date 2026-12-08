@@ -1112,7 +1112,8 @@ async function handleCreative(request, env, cors) {
   const input = parsed.body || {};
   const mode = String(input.mode || "generate").toLowerCase();
   const prompt = String(input.prompt || "").trim().slice(0, 2000);
-  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image\\/[^;]+;base64,/, "");
+  const rawImage = String(input.imageBase64 || "");
+  const imageBase64 = rawImage.startsWith("data:image/") ? rawImage.slice(rawImage.indexOf(",") + 1) : rawImage;
   const mimeType = String(input.mimeType || "image/jpeg").toLowerCase();
   if (!["generate", "edit"].includes(mode)) return json({ error: "mode must be generate or edit" }, 400, cors);
   if (!prompt) return json({ error: "prompt is required" }, 400, cors);
