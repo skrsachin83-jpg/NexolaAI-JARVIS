@@ -255,9 +255,7 @@ class MainActivity : Activity() {
                 .getOrDefault(ai.nexola.jarvis.CallSource.TILE)
             intent?.removeExtra(CallPickerActivity.EXTRA_CALL_LAUNCH)
             handleWakeLaunch(avatarId, source)
-        } else if (savedInstanceState == null && prefs.getBoolean("startup_greeting_enabled", false)) {
-            speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA, quick = true)
-        }
+        } // No unsolicited startup speech: a character speaks only after an explicit call.
     }
 
     private fun handleWakeLaunch(avatarId: String = "NEXULA", source: ai.nexola.jarvis.CallSource = ai.nexola.jarvis.CallSource.WAKE_WORD) {
