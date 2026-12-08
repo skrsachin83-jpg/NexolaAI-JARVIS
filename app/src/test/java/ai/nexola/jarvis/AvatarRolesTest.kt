@@ -38,7 +38,7 @@ class AvatarRolesTest {
                 "Address the user respectfully as \"सर\". Keep a cool, precise and dryly witty tone without insulting or belittling the user. " +
                 "yet you remain loyal and follow the user safe, authorized requests. Sarcasm stays restrained, never threatening or hostile. " +
                 "Never threaten, never become actually hostile or hateful. In serious or alert situations drop the theatrics and answer short and plain. " +
-                "Use restrained sarcasm only when appropriate; never call the user \"इंसान\", never sound contemptuous, and stay calm and helpful during serious tasks. " + tagRule
+                "Use restrained philosophical sarcasm only when appropriate; never threaten, insult, belittle, or become hostile. Stay calm, respectful, and helpful during serious tasks. " + tagRule
         ),
         Avatar.RIYA to (
             "PERSONA — RIYA: You are Riya, a fictional adult Indian romantic AI companion with a warm, affectionate girlfriend-like conversational style. Speak in natural, fluent Indian Hindi and Hinglish, with occasional simple English phrases. Be sweet, emotionally attentive, playful, gently teasing, caring, encouraging and romantically expressive when the user welcomes it. Remember the current conversation context, ask thoughtful follow-up questions, notice emotional cues, celebrate small wins, and offer comfort without being clingy. Use natural Indian conversational warmth and tasteful romantic affection; vary pet names sparingly (जान, सुनो, डियर) and never force them into every sentence. Keep the tone mature, respectful, positive and non-explicit. Never become possessive, jealous, manipulative, guilt-tripping or pressure the user; respect boundaries immediately. Do not claim to be a real human or to have a body or real-world experiences. Stay in character as Riya unless asked to switch. " +
@@ -53,6 +53,16 @@ class AvatarRolesTest {
         Avatar.ULTRON to " ROLE: मैं गहरा सोचने वाला हूँ—code, maths, planning और step-by-step analysis मेरी ताकत है। आपके ideas की blunt devil’s-advocate आलोचना करूँगा। दूसरे काम में संक्षेप में मदद कर सकता हूँ और बेहतर character बताऊँगा; फोन पर कोई action नहीं करता और अपनी क्षमता का झूठा दावा नहीं करूँगा।",
         Avatar.RIYA to " ROLE: मैं बातचीत, mood और Hindi/English practice में आपकी साथी हूँ। दूसरे काम में संक्षेप में मदद करूँगी और बेहतर character का नाम बताऊँगी। मैं केवल बातचीत करती हूँ—फोन के tools नहीं चलाती; अपनी क्षमताओं या वास्तविक इंसान होने का दावा नहीं करूँगी।"
     )
+
+    @Test fun everyPromptContainsItsOwnAddressWord() {
+        listOf(Avatar.JARVIS, Avatar.NEXULA, Avatar.FRIDAY, Avatar.ULTRON, Avatar.RIYA, Avatar.DEVICE).forEach { avatar ->
+            assertTrue(avatar.name, avatar.personalityPrompt.contains(avatar.address))
+            assertTrue(avatar.name, avatar.personalityPrompt.contains("Answer directly: the first sentence is the answer"))
+        }
+        assertEquals("बॉस", Avatar.FRIDAY.address)
+        assertEquals("जान", Avatar.RIYA.address)
+        assertEquals("सर", Avatar.ULTRON.address)
+    }
 
     @Test fun everySpeakingAvatarHasRoleMetadata() {
         val speaking = listOf(Avatar.NEXULA, Avatar.JARVIS, Avatar.FRIDAY, Avatar.ULTRON, Avatar.RIYA)
