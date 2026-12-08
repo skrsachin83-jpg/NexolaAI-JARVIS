@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.net.Uri
 import android.view.Gravity
 import android.view.View
@@ -21,6 +23,7 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
         fun onChooseImage()
         fun onCameraRequested()
         fun onAnalyzeImage(imageUri: Uri, question: String)
+        fun onCreateImage(imageUri: Uri?, prompt: String, edit: Boolean)
     }
 
     var listener: Listener? = null
@@ -36,6 +39,9 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
     private lateinit var questionInput: EditText
     private lateinit var analyzeButton: Button
     private lateinit var resultText: TextView
+    private lateinit var generatedPreview: ImageView
+    private lateinit var generateButton: Button
+    private lateinit var editButton: Button
 
     private var selectedImageUri: Uri? = null
 
@@ -49,6 +55,7 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
         createImageControls()
         createQuestionInput()
         createAnalyzeButton()
+        createCreativeControls()
     }
 
     private fun createHeader() {
@@ -275,6 +282,74 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
         addView(resultText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(12)
         })
+    }
+
+    private fun createCreativeControls() {
+        val outputTitle = TextView(context).apply {
+            text = "AI CREATIVE OUTPUT"
+            textSize = 10f
+            letterSpacing = 0.10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(cyan)
+            setPadding(dp(3), dp(18), dp(3), dp(8))
+        }
+        addView(outputTitle)
+        generatedPreview = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            visibility = View.GONE
+            background = roundedBackground(panel, 12)
+            contentDescription = "AI generated or edited image"
+        }
+        addView(generatedPreview, LayoutParams(LayoutParams.MATCH_PARENT, dp(280)).apply {
+            topMargin = dp(4)
+        })
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        generateButton = createButton("GENERATE IMAGE") {
+            val prompt = questionInput.text.toString().trim()
+            if (prompt.isNotBlank()) listener?.onCreateImage(null, prompt, false)
+            else setAnalysisResult("पहले बताइए कि कैसी तस्वीर बनानी है।")
+        }
+        editButton = createButton("EDIT SELECTED PHOTO") {
+            val uri = selectedImageUri
+            val prompt = questionInput.text.toString().trim()
+            if (uri == null) setAnalysisResult("पहले Gallery या Camera से फोटो चुनें।")
+            else if (prompt.isBlank()) setAnalysisResult("फोटो में क्या बदलाव करना है, लिखें।")
+            else listener?.onCreateImage(uri, prompt, true)
+        }
+        row.addView(generateButton, LayoutParams(0, dp(52), 1f).apply { rightMargin = dp(5) })
+        row.addView(editButton, LayoutParams(0, dp(52), 1f).apply { leftMargin = dp(5) })
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
+    }
+
+    fun setCreativeEnabled(enabled: Boolean) {
+        generateButton.isEnabled = enabled
+        editButton.isEnabled = enabled
+        generateButton.alpha = if (enabled) 1f else 0.45f
+        editButton.alpha = if (enabled) 1f else 0.45f
+    }
+
+    fun setGeneratedImage(base64: String?) {
+        if (base64.isNullOrBlank()) {
+            generatedPreview.setImageDrawable(null)
+            generatedPreview.visibility = View.GONE
+            return
+        }
+        try {
+            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                ?: throw IllegalStateException("Generated image decode failed")
+            generatedPreview.setImageBitmap(bitmap)
+            generatedPreview.visibility = View.VISIBLE
+        } catch (_: Exception) {
+            generatedPreview.visibility = View.GONE
+            setAnalysisResult("Image मिली, लेकिन preview decode नहीं हो सकी।")
+        }
     }
 
     private fun createButton(
