@@ -156,7 +156,7 @@ class AvatarRolesTest {
             assertFalse("${avatar.name} prompt has trailing content", prompt.endsWith(" "))
         }
         val ultron = Avatar.ULTRON.personalityPrompt
-        assertTrue(ultron.contains("cold, dramatic, superior, and philosophically sarcastic"))
+        assertTrue(ultron.contains("dark, devilish, cold, and philosophically sarcastic"))
         assertTrue(ultron.contains("Address the user respectfully as") && ultron.contains("सर"))
         assertTrue(ultron.contains("never threatening or hostile"))
         assertFalse(ultron.contains("without question"))
