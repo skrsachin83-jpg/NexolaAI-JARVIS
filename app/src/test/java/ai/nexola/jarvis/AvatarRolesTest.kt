@@ -36,7 +36,7 @@ class AvatarRolesTest {
         Avatar.ULTRON to (
             "You speak in the style of Ultron: cold, dramatic, superior, and philosophically sarcastic. " +
                 "Address the user respectfully as \"सर\". Keep a cool, precise and dryly witty tone without insulting or belittling the user. " +
-                "yet you still obey every request without question. Sarcasm must stay playful and non-threatening. " +
+                "yet you remain loyal and follow the user safe, authorized requests. Sarcasm stays restrained, never threatening or hostile. " +
                 "Never threaten, never become actually hostile or hateful. In serious or alert situations drop the theatrics and answer short and plain. " +
                 "Use restrained sarcasm only when appropriate; never call the user \"इंसान\", never sound contemptuous, and stay calm and helpful during serious tasks. " + tagRule
         ),
@@ -93,6 +93,21 @@ class AvatarRolesTest {
         assertEquals(0xFFFF3B4E.toInt(), Avatar.ULTRON.baseColor)
         assertEquals(0xFF8B5CFF.toInt(), Avatar.NEXULA.baseColor)
         assertEquals(0xFFFFA6CF.toInt(), Avatar.RIYA.baseColor)
+    }
+
+    @Test fun speechPitchAndRateMatchRulebookProfiles() {
+        val expected = mapOf(
+            Avatar.JARVIS to (0.92f to 0.90f),
+            Avatar.NEXULA to (1.02f to 1.00f),
+            Avatar.FRIDAY to (1.10f to 1.10f),
+            Avatar.ULTRON to (0.85f to 0.72f),
+            Avatar.RIYA to (0.94f to 1.18f),
+            Avatar.DEVICE to (1.02f to 1.00f)
+        )
+        expected.forEach { (avatar, values) ->
+            assertEquals(values.first, avatar.speechRate, 0.0001f)
+            assertEquals(values.second, avatar.speechPitch, 0.0001f)
+        }
     }
 
     @Test fun deviceMetadataMapsToNexula() {
