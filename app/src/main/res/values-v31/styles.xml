@@ -1,0 +1,9 @@
+<resources>
+    <style name="AppLaunchTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#050611</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/nexula_logo</item>
+        <item name="android:windowSplashScreenAnimationDuration">1</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>
