@@ -2707,11 +2707,11 @@ speechRecognizerActive = false
 
     private fun isImageCreationRequest(message: String): Boolean {
         val hasImageTarget = Regex(
-            """\b(image|picture|photo|logo|wallpaper|चित्र|इमेज|तस्वीर|फोटो|लोगो)\b""",
+            """(image|picture|photo|logo|wallpaper|चित्र|इमेज|तस्वीर|फोटो|लोगो)""",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(message)
         val hasCreateAction = Regex(
-            """\b(create|generate|draw|make|design|बना|बनाओ|बनाना|बना दो|तैयार करो)\b""",
+            """(create|generate|draw|make|design|बना|बनाओ|बनाना|बना दो|तैयार करो)""",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(message)
         return hasImageTarget && hasCreateAction
