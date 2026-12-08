@@ -2272,7 +2272,7 @@ speechRecognizerActive = false
                     .setPositiveButton("Clear") { _, _ ->
                         smartCore.clearHistory()
                         chatView?.clearMessages()
-                        chatView?.addMessage("Nexula", "Welcome Sir, Nexula is online.", false)
+                        chatView?.addMessage(selectedAvatar().displayName, if (selectedAvatar() == ai.nexola.jarvis.Avatar.NEXULA) "Welcome Sir, Nexula is online." else selectedAvatar().bootLine, false)
                         showToast("Chat history साफ कर दी गई।")
                     }
                     .show()
