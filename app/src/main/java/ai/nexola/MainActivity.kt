@@ -399,6 +399,10 @@ class MainActivity : Activity() {
                 override fun onCreateImage(imageUri: Uri?, prompt: String, edit: Boolean) {
                     createCreativeImage(imageUri, prompt, edit)
                 }
+
+                override fun onSaveGeneratedImage(base64: String) {
+                    saveCreativeImage(base64)
+                }
             }
         }
 
@@ -2767,6 +2771,41 @@ speechRecognizerActive = false
                     visionView?.setAnalysisResult("Creative Studio error: ${response.second}")
                 }
             }
+        }
+    }
+
+    private fun saveCreativeImage(base64: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            showToast("Gallery में सुरक्षित save के लिए Android 10 या नया version चाहिए।")
+            return
+        }
+        thread {
+            val result = try {
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                val values = android.content.ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "Nexula_Creative_${System.currentTimeMillis()}.jpg")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/NexulaAI")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Gallery destination नहीं बना।")
+                try {
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: throw IllegalStateException("Image save नहीं हो सकी।")
+                    val complete = android.content.ContentValues().apply {
+                        put(MediaStore.Images.Media.IS_PENDING, 0)
+                    }
+                    contentResolver.update(uri, complete, null, null)
+                    "फोटो Gallery → Pictures/NexulaAI में save हो गई।"
+                } catch (error: Exception) {
+                    contentResolver.delete(uri, null, null)
+                    throw error
+                }
+            } catch (error: Exception) {
+                "Gallery save असफल: ${error.message ?: "Unknown error"}"
+            }
+            runOnUiThread { showToast(result) }
         }
     }
 
