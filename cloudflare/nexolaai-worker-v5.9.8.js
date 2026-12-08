@@ -1019,7 +1019,6 @@ async function handleSTT(request, env, cors) {
 }
 /* ---------------- POST /vision — Gemini image understanding ---------------- */
 async function handleVision(request, env, cors) {
-  if (!env.GEMINI_API_KEY) return json({ error: "GEMINI_API_KEY is not configured" }, 503, cors);
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
   const input = parsed.body || {};
@@ -1030,6 +1029,52 @@ async function handleVision(request, env, cors) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return json({ error: "Only JPEG, PNG and WebP are supported" }, 415, cors);
   if (imageBase64.length > 7_000_000) return json({ error: "Image too large; choose a smaller image" }, 413, cors);
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(imageBase64)) return json({ error: "Malformed imageBase64" }, 400, cors);
+
+  // NVIDIA Nemotron Vision is primary when configured; Gemini remains the explicit backup.
+  if (env.NVIDIA_API_KEY) {
+    const model = String(env.NVIDIA_VISION_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b");
+    try {
+      const upstream = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + env.NVIDIA_API_KEY
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{
+            role: "user",
+            content: [
+              { type: "text", text: question },
+              { type: "image_url", image_url: { url: "data:" + mimeType + ";base64," + imageBase64 } }
+            ]
+          }],
+          temperature: 0.2,
+          max_tokens: 1400,
+          stream: false
+        }),
+        signal: AbortSignal.timeout(45000)
+      });
+      if (upstream.ok) {
+        const result = await upstream.json();
+        const content = result?.choices?.[0]?.message?.content;
+        const reply = (typeof content === "string" ? content :
+          Array.isArray(content) ? content.map(part => part?.text || "").join("\n") : "").trim();
+        if (reply) return json({ ok: true, reply, model, provider: "nvidia" }, 200, cors);
+      } else {
+        const err = await apiError("NVIDIA Nemotron Vision", upstream);
+        console.warn("NVIDIA vision unavailable; trying Gemini backup:", scrub(err.message));
+      }
+    } catch (error) {
+      console.warn("NVIDIA vision unavailable; trying Gemini backup:", scrub(error?.message));
+    }
+  }
+
+  if (!env.GEMINI_API_KEY) {
+    return json({ error: env.NVIDIA_API_KEY
+      ? "NVIDIA Vision failed and GEMINI_API_KEY backup is not configured"
+      : "Neither NVIDIA_API_KEY nor GEMINI_API_KEY is configured" }, 503, cors);
+  }
   const model = String(env.GEMINI_VISION_MODEL || "gemini-flash-latest");
   let upstream;
   try {
@@ -1043,19 +1088,19 @@ async function handleVision(request, env, cors) {
       }),
       signal: AbortSignal.timeout(45000)
     });
-  } catch (e) {
-    return json({ error: "Gemini Vision connection failed", detail: scrub(e?.message) }, 502, cors);
+  } catch (error) {
+    return json({ error: "Gemini Vision connection failed", detail: scrub(error?.message) }, 502, cors);
   }
   if (!upstream.ok) {
     const err = await apiError("Gemini Vision", upstream);
     return json({ error: err.message }, upstream.status, cors);
   }
   const result = await upstream.json();
-  const reply = (result.candidates?.[0]?.content?.parts || []).filter(p => typeof p.text === "string").map(p => p.text).join("\n").trim();
+  const reply = (result.candidates?.[0]?.content?.parts || []).filter(part => typeof part.text === "string").map(part => part.text).join("\n").trim();
   if (!reply) return json({ error: result.promptFeedback?.blockReason
     ? "Image request blocked: " + result.promptFeedback.blockReason
     : "Gemini Vision returned an empty response" }, 502, cors);
-  return json({ ok: true, reply, model }, 200, cors);
+  return json({ ok: true, reply, model, provider: "gemini" }, 200, cors);
 }
 
 /* ---------------- POST /creative — NVIDIA FLUX.2 Klein image generation/editing ---------------- */
@@ -1462,6 +1507,7 @@ function statusPayload(env) {
       cloudflare: !!env.AI,
       nvidia: !!env.NVIDIA_API_KEY,
       nvidiaImage: !!env.NVIDIA_API_KEY,
+      nvidiaVision: !!env.NVIDIA_API_KEY,
       deepgram: !!env.DEEPGRAM_API_KEY,
       claude: !!(env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY),
       openai: !!env.OPENAI_API_KEY,
