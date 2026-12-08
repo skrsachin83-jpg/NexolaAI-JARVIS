@@ -69,7 +69,7 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
         }
 
         val subtitle = TextView(context).apply {
-            text = "J.A.R.V.I.S. VISION SYSTEM"
+            text = "NEXULA CREATIVE STUDIO"
             textSize = 10f
             letterSpacing = 0.12f
             setTextColor(muted)
@@ -217,7 +217,7 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
 
     private fun createQuestionInput() {
         val label = TextView(context).apply {
-            text = "ASK NEXULA ABOUT THIS IMAGE"
+            text = "WHAT SHOULD NEXULA DO WITH THIS PHOTO?"
             textSize = 10f
             letterSpacing = 0.10f
             typeface = Typeface.DEFAULT_BOLD
@@ -228,7 +228,7 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
         addView(label)
 
         questionInput = EditText(context).apply {
-            hint = "Describe this image, read text, identify objects..."
+            hint = "फोटो साफ करो, बैकग्राउंड बदलो, पोस्टर बनाओ, या फोटो के बारे में पूछो..."
             textSize = 13f
             setTextColor(white)
             setHintTextColor(muted)
