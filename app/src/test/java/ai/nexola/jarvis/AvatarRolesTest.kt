@@ -152,4 +152,4 @@ class AvatarRolesTest {
         assertTrue(ultron.contains("never threatening or hostile"))
         assertFalse(ultron.contains("without question"))
     }
-}}
+}
