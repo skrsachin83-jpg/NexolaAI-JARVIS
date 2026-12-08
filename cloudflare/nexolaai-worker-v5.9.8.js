@@ -454,6 +454,13 @@ async function handleChat(request, env, cors, ctx) {
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
   const body = parsed.body || {};
+  const requestedAvatar = String(body.avatar || "").trim().toLowerCase();
+  const avatar = ["jarvis", "nexula", "friday", "ultron", "riya", "device"].includes(requestedAvatar)
+    ? (requestedAvatar === "device" ? "nexula" : requestedAvatar)
+    : "nexula";
+  const clientSystemPrompt = typeof body.systemPrompt === "string"
+    ? body.systemPrompt.trim().slice(0, 6000)
+    : "";
   const userId = body.userId;
   if (!validUserId(userId)) return json({ error: "Invalid user" }, 400, cors);
   const avatar = String(body.avatar || "nexula").trim().toLowerCase();
@@ -511,6 +518,7 @@ async function handleChat(request, env, cors, ctx) {
   let system = SYSTEM_PROMPT + (clientSystemPrompt ? "\n\nACTIVE CHARACTER INSTRUCTIONS (avatar: " + avatar.toUpperCase() + "):\n" + clientSystemPrompt : "") + "\n\nआज की तारीख (IST): " + istDate;
   if (memoryText) system += "\n\nउपयोगकर्ता की सहेजी गई बातें:\n" + memoryText;
   if (webContext) system += "\n\nताज़ा वेब जानकारी (ज़रूरत हो तो स्रोत का उल्लेख करो):\n" + webContext;
+  system += "\n\nWORKER RULES: केवल Hindi (Devanagari) या English में उत्तर दो। किसी phone/device/external action की सफलता का दावा तब तक मत करो जब तक संबंधित tool/action ने success confirm न किया हो। स्पष्ट अनुमति के बिना कोई irreversible action मत करो।";
 
   const mode = forcedEngine ||
     (["auto", "nvidia", "claude", "openai", "gemini", "free"].includes(body.engine) ? body.engine : "auto");
@@ -566,7 +574,7 @@ async function handleChat(request, env, cors, ctx) {
   if (ctx?.waitUntil) ctx.waitUntil(save); else await save;
 
   return json({
-    reply: output.reply, engine: output.engine, model: output.model, route: output.route, avatar, verification,
+    reply: output.reply, engine: output.engine, model: output.model, route: output.route, avatar, avatar, verification,
     timing: { prep: prepDone - started, ai: aiDone - prepDone, total: Date.now() - started },
     sources: sources.map(s => ({ title: s.title, url: s.url }))
   }, 200, cors);
@@ -1496,6 +1504,7 @@ function statusPayload(env) {
     service: "NexolaAI",
     version: VERSION,
     status: "running",
+    characterPersona: true,
     voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES), deviceUses: "nexula" },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
     endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/creative", "/document"],
