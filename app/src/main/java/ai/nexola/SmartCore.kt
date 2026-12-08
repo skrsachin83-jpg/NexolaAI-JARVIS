@@ -233,7 +233,8 @@ class SmartCore(context: Context) {
     // Worker को पुरानी बातचीत सहित messages भेजना
     fun buildMessages(
         systemPrompt: String,
-        currentMessage: String
+        currentMessage: String,
+        address: String
     ): JSONArray {
         val messages = JSONArray()
 
@@ -251,7 +252,7 @@ class SmartCore(context: Context) {
             - Remember the conversation context provided in messages.
             - Never invent live information.
             - Be concise, intelligent and helpful.
-            - Address the user respectfully as Sir.
+            - Address the user using the selected character address word: $address.
         """.trimIndent()
 
         messages.put(
