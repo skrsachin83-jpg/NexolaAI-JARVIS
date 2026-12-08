@@ -458,6 +458,7 @@ async function handleChat(request, env, cors, ctx) {
     ? (requestedAvatar === "device" ? "nexula" : requestedAvatar)
     : "nexula";
   const clientSystemPrompt = typeof body.systemPrompt === "string" ? body.systemPrompt.trim().slice(0, 6000) : "";
+  const address = avatar === "friday" ? "बॉस" : avatar === "riya" ? "जान" : "सर";
   const userId = body.userId;
   if (!validUserId(userId)) return json({ error: "Invalid user" }, 400, cors);
   if (!Array.isArray(body.messages)) return json({ error: "messages missing" }, 400, cors);
@@ -486,12 +487,12 @@ async function handleChat(request, env, cors, ctx) {
     const table = avatar === "riya" ? "riya_memories" : "memories";
     await env.DB.prepare("INSERT INTO " + table + " (user_id, text, created) VALUES (?, ?, ?)")
       .bind(userId, fact, Date.now()).run();
-    return json({ reply: "ठीक है, मैंने याद रख लिया: " + fact.slice(0, 200), sources: [], avatar }, 200, cors);
+    return json({ reply: "ठीक है " + address + ", मैंने याद रख लिया: " + fact.slice(0, 200), sources: [], avatar }, 200, cors);
   }
   if (/सब भूल जाओ|forget everything/i.test(last)) {
     const table = avatar === "riya" ? "riya_memories" : "memories";
     await env.DB.prepare("DELETE FROM " + table + " WHERE user_id = ?").bind(userId).run();
-    return json({ reply: avatar === "riya" ? "ठीक है, RIYA की सहेजी गई यादें साफ़ कर दी गई हैं।" : "Sir, इस NexolaAI खाते की सहेजी गई यादें साफ़ कर दी गई हैं।", sources: [], avatar }, 200, cors);
+    return json({ reply: address + ", इस NexolaAI खाते की सहेजी गई यादें साफ़ कर दी गई हैं।", sources: [], avatar }, 200, cors);
   }
 
   const needSearch = last.length < 400 && SEARCH_RE.test(last);
