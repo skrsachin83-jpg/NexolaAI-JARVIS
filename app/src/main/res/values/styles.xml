@@ -1,4 +1,6 @@
 <resources>
+    <color name="nexula_icon_background">#050611</color>
+
     <style name="AppLaunchTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowNoTitle">true</item>
