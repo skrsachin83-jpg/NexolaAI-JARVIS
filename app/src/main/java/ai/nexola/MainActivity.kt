@@ -2034,7 +2034,10 @@ speechRecognizerActive = false
                     .show()
             }
 
-            "PHONE" -> showToast("Phone commands Chat में बोल सकते हैं।")
+            "PHONE" -> {
+                if (phoneControl.openDialer()) showToast("Phone Dialer खुल गया है। कॉल अपने-आप नहीं लगेगी।")
+                else showToast("इस फोन पर Dialer खोलने का विकल्प उपलब्ध नहीं है।")
+            }
             "CAMERA" -> {
                 if (!phoneControl.openCamera()) {
                     showToast("Camera उपलब्ध नहीं है।")
@@ -2051,12 +2054,12 @@ speechRecognizerActive = false
 
             "VISION" -> showScreen("VISION")
             "AI_CHAT" -> showScreen("CHAT")
-            "WAKE_WORD" -> showScreen("HOME")
+            "WAKE_WORD" -> showWakeWordControl()
             "OFFLINE_VOICE_STUDIO" -> startActivity(Intent(this, OfflineAvatarVoiceStudioActivity::class.java))
             "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "MEETING_NOTES" -> showMeetingNotesMenu()
-            "VOICE_SETTINGS" -> showScreen("MORE")
+            "VOICE_SETTINGS" -> showVoiceSettings()
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
         }
     }
@@ -2176,7 +2179,7 @@ speechRecognizerActive = false
 
     private fun handleMoreOption(option: String) {
         when (option) {
-            "WAKE_WORD" -> showScreen("HOME")
+            "WAKE_WORD" -> showWakeWordControl()
             "WAKE_WORD_SETTINGS" -> startActivity(Intent(this, WakeWordSettingsActivity::class.java))
             "HOME_ARC" -> {
                 if (orbOverlay.canShow()) showToast("Home-screen Arc चालू है। Nexula बोलते ही आर्क आएगा।")
@@ -2204,12 +2207,10 @@ speechRecognizerActive = false
             "MEMORY_SETTINGS" -> showMemorySettings()
 
             "APP_PERMISSIONS" -> {
-                phoneControl.openAppSettings()
+                if (!phoneControl.openAppSettings()) showToast("App permissions settings नहीं खुल सकीं।")
             }
 
-            "PRIVACY" -> {
-                showToast("Wake Word OFF रखने पर background microphone listening बंद रहती है।")
-            }
+            "PRIVACY" -> showPrivacyInfo()
 
             "ABOUT" -> {
                 android.app.AlertDialog.Builder(this)
@@ -2224,6 +2225,40 @@ speechRecognizerActive = false
 
             else -> showToast("यह विकल्प अभी उपलब्ध नहीं है।")
         }
+    }
+
+    private fun showWakeWordControl() {
+        val currentlyEnabled = wakeEnabled
+        AlertDialog.Builder(this)
+            .setTitle("Nexula Wake Word")
+            .setMessage(
+                if (currentlyEnabled)
+                    "Wake Word अभी ON है। Nexula background में wake phrase सुन सकती है। इसे बंद करने पर microphone service रुक जाएगी।"
+                else
+                    "Wake Word अभी OFF है। इसे ON करने पर Android microphone और notification अनुमति माँगी जा सकती है। यह सुविधा केवल आपकी अनुमति से चालू होगी।"
+            )
+            .setNegativeButton("बंद करें", null)
+            .setPositiveButton(if (currentlyEnabled) "अभी OFF करें" else "अभी ON करें") { _, _ ->
+                setWakeWord(!currentlyEnabled)
+                homeView?.setWakeWordEnabled(wakeEnabled)
+            }
+            .show()
+    }
+
+    private fun showPrivacyInfo() {
+        AlertDialog.Builder(this)
+            .setTitle("Privacy & Data Controls")
+            .setMessage(
+                "• Wake Word केवल आपके ON करने पर background में चलता है।\n" +
+                    "• Microphone, camera और files की अनुमति Android के App Permissions से नियंत्रित होती है।\n" +
+                    "• Cloud AI सुविधाएँ इस्तेमाल करते समय आपका prompt, voice input या चुनी हुई image Nexula Worker और चुने हुए AI provider को भेजी जा सकती है।\n" +
+                    "• किसी अनुमति को रोकने या बदलने के लिए App Permissions खोलें।"
+            )
+            .setNegativeButton("Close", null)
+            .setPositiveButton("App Permissions") { _, _ ->
+                if (!phoneControl.openAppSettings()) showToast("App permissions settings नहीं खुल सकीं।")
+            }
+            .show()
     }
 
     private fun showRiyaCheckInSettings() {
