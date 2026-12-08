@@ -125,6 +125,7 @@ async function ensureSchema(env) {
       env.DB.prepare("CREATE TABLE IF NOT EXISTS tts_daily_usage (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS stt_gemini_daily (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS riya_memories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, conv_id TEXT, role TEXT NOT NULL, content TEXT NOT NULL, created INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS avatar_voice (avatar TEXT PRIMARY KEY, voice_id TEXT NOT NULL, updated INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS avatar_voice_candidates (avatar TEXT PRIMARY KEY, voice_id TEXT NOT NULL, updated INTEGER NOT NULL)"),
@@ -162,7 +163,8 @@ async function rateLimit(env, ip, route) {
     ttshumanriya: 240,
     stt: 240,
     vision: 30,
-    document: 20
+    document: 20,
+    creative: 8
   };
   const setting = routeKey.startsWith("tts-human")
     ? "RATE_LIMIT_TTS_HUMAN_PER_HOUR"
@@ -455,9 +457,7 @@ async function handleChat(request, env, cors, ctx) {
   const avatar = ["jarvis", "nexula", "friday", "ultron", "riya", "device"].includes(requestedAvatar)
     ? (requestedAvatar === "device" ? "nexula" : requestedAvatar)
     : "nexula";
-  const clientSystemPrompt = typeof body.systemPrompt === "string"
-    ? body.systemPrompt.trim().slice(0, 6000)
-    : "";
+  const clientSystemPrompt = typeof body.systemPrompt === "string" ? body.systemPrompt.trim().slice(0, 6000) : "";
   const userId = body.userId;
   if (!validUserId(userId)) return json({ error: "Invalid user" }, 400, cors);
   if (!Array.isArray(body.messages)) return json({ error: "messages missing" }, 400, cors);
@@ -480,21 +480,24 @@ async function handleChat(request, env, cors, ctx) {
     messages[messages.length - 1].content = last;
   }
 
-  const remember = last.match(/^\s*(?:याद रखो|remember)\s*[:,]?\s*([\s\S]+)/i);
+  const remember = last.match(/^\s*(?:याद रखो|याद रखना|remember)\s*[:,]?\s*([\s\S]+)/i);
   if (remember) {
     const fact = remember[1].trim().slice(0, 500);
-    await env.DB.prepare("INSERT INTO memories (user_id, text, created) VALUES (?, ?, ?)")
+    const table = avatar === "riya" ? "riya_memories" : "memories";
+    await env.DB.prepare("INSERT INTO " + table + " (user_id, text, created) VALUES (?, ?, ?)")
       .bind(userId, fact, Date.now()).run();
-    return json({ reply: "ठीक है " + (avatar === "friday" ? "बॉस" : avatar === "riya" ? "जान" : "सर") + ", मैंने याद रख लिया: " + fact.slice(0, 200), sources: [], avatar }, 200, cors);
+    return json({ reply: "ठीक है, मैंने याद रख लिया: " + fact.slice(0, 200), sources: [], avatar }, 200, cors);
   }
   if (/सब भूल जाओ|forget everything/i.test(last)) {
-    await env.DB.prepare("DELETE FROM memories WHERE user_id = ?").bind(userId).run();
-    return json({ reply: (avatar === "friday" ? "बॉस" : avatar === "riya" ? "जान" : "सर") + ", इस NexolaAI खाते की सहेजी गई यादें साफ़ कर दी गई हैं।", sources: [], avatar }, 200, cors);
+    const table = avatar === "riya" ? "riya_memories" : "memories";
+    await env.DB.prepare("DELETE FROM " + table + " WHERE user_id = ?").bind(userId).run();
+    return json({ reply: avatar === "riya" ? "ठीक है, RIYA की सहेजी गई यादें साफ़ कर दी गई हैं।" : "Sir, इस NexolaAI खाते की सहेजी गई यादें साफ़ कर दी गई हैं।", sources: [], avatar }, 200, cors);
   }
 
   const needSearch = last.length < 400 && SEARCH_RE.test(last);
+  const memoryTable = avatar === "riya" ? "riya_memories" : "memories";
   const memoryPromise = env.DB.prepare(
-    "SELECT text FROM memories WHERE user_id = ? ORDER BY created DESC LIMIT 20"
+    "SELECT text FROM " + memoryTable + " WHERE user_id = ? ORDER BY created DESC LIMIT 20"
   ).bind(userId).all().catch(e => { console.error("memory read:", scrub(e?.message)); return null; });
   const searchPromise = needSearch
     ? tavilySearch(env, last).catch(e => { console.error("search:", scrub(e?.message)); return []; })
@@ -520,6 +523,39 @@ async function handleChat(request, env, cors, ctx) {
     return json({ error: "AI सेवा अभी उपलब्ध नहीं है। थोड़ी देर बाद कोशिश करें।" + reason }, 503, cors);
   }
 
+  // Selective cross-provider verification: only for high-impact or explicitly complex work.
+  // Never call a second provider for ordinary conversation.
+  const verificationNeeded =
+    /security|सुरक्षा|authentication|authorization|database migration|production deploy|डेटा मिटा|delete.*data|payment|भुगतान|medical|चिकित्सा|legal|कानूनी|financial|वित्तीय|architecture|आर्किटेक्चर|complex code|जटिल कोड/i.test(last) ||
+    (last.length > 1400 && HEAVY_ROUTES.includes(output.route));
+  let verification = { checked: false, engine: "" };
+  if (verificationNeeded) {
+    const verifier = output.engine !== "claude" && (env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY)
+      ? "claude"
+      : output.engine !== "nvidia" && env.NVIDIA_API_KEY
+        ? "nvidia"
+        : "";
+    if (verifier) {
+      try {
+        const verifyMeta = {};
+        const verifyMessages = [
+          { role: "user", content:
+            "Independently audit the draft answer below for factual errors, unsafe instructions, missing caveats, and contradictions. If it is sound, return it unchanged. If not, return a corrected concise answer. Do not invent facts.\n\nUSER QUESTION:\n" +
+            last.slice(0, 5000) + "\n\nDRAFT ANSWER:\n" + output.reply.slice(0, 7000)
+          }
+        ];
+        const verifySystem = "You are a strict answer auditor. Preserve the requested language and character tone, but prioritize correctness and safety.";
+        const revised = verifier === "claude"
+          ? await callClaude(env, verifySystem, verifyMessages, true, verifyMeta)
+          : await callNvidia(env, verifySystem, verifyMessages, true, verifyMeta);
+        if (revised && revised.length <= 8000) output.reply = revised;
+        verification = { checked: true, engine: verifier, model: verifyMeta.model || "" };
+      } catch (e) {
+        console.error("selective verification failed:", verifier, scrub(e?.message));
+      }
+    }
+  }
+
   const aiDone = Date.now();
   const now = Date.now();
   const save = env.DB.batch([
@@ -531,7 +567,7 @@ async function handleChat(request, env, cors, ctx) {
   if (ctx?.waitUntil) ctx.waitUntil(save); else await save;
 
   return json({
-    reply: output.reply, engine: output.engine, model: output.model, route: output.route, avatar,
+    reply: output.reply, engine: output.engine, model: output.model, route: output.route, avatar, verification,
     timing: { prep: prepDone - started, ai: aiDone - prepDone, total: Date.now() - started },
     sources: sources.map(s => ({ title: s.title, url: s.url }))
   }, 200, cors);
@@ -984,7 +1020,6 @@ async function handleSTT(request, env, cors) {
 }
 /* ---------------- POST /vision — Gemini image understanding ---------------- */
 async function handleVision(request, env, cors) {
-  if (!env.GEMINI_API_KEY) return json({ error: "GEMINI_API_KEY is not configured" }, 503, cors);
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
   const input = parsed.body || {};
@@ -995,6 +1030,52 @@ async function handleVision(request, env, cors) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return json({ error: "Only JPEG, PNG and WebP are supported" }, 415, cors);
   if (imageBase64.length > 7_000_000) return json({ error: "Image too large; choose a smaller image" }, 413, cors);
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(imageBase64)) return json({ error: "Malformed imageBase64" }, 400, cors);
+
+  // NVIDIA Nemotron Vision is primary when configured; Gemini remains the explicit backup.
+  if (env.NVIDIA_API_KEY) {
+    const model = String(env.NVIDIA_VISION_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b");
+    try {
+      const upstream = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + env.NVIDIA_API_KEY
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{
+            role: "user",
+            content: [
+              { type: "text", text: question },
+              { type: "image_url", image_url: { url: "data:" + mimeType + ";base64," + imageBase64 } }
+            ]
+          }],
+          temperature: 0.2,
+          max_tokens: 1400,
+          stream: false
+        }),
+        signal: AbortSignal.timeout(45000)
+      });
+      if (upstream.ok) {
+        const result = await upstream.json();
+        const content = result?.choices?.[0]?.message?.content;
+        const reply = (typeof content === "string" ? content :
+          Array.isArray(content) ? content.map(part => part?.text || "").join("\n") : "").trim();
+        if (reply) return json({ ok: true, reply, model, provider: "nvidia" }, 200, cors);
+      } else {
+        const err = await apiError("NVIDIA Nemotron Vision", upstream);
+        console.warn("NVIDIA vision unavailable; trying Gemini backup:", scrub(err.message));
+      }
+    } catch (error) {
+      console.warn("NVIDIA vision unavailable; trying Gemini backup:", scrub(error?.message));
+    }
+  }
+
+  if (!env.GEMINI_API_KEY) {
+    return json({ error: env.NVIDIA_API_KEY
+      ? "NVIDIA Vision failed and GEMINI_API_KEY backup is not configured"
+      : "Neither NVIDIA_API_KEY nor GEMINI_API_KEY is configured" }, 503, cors);
+  }
   const model = String(env.GEMINI_VISION_MODEL || "gemini-flash-latest");
   let upstream;
   try {
@@ -1008,19 +1089,88 @@ async function handleVision(request, env, cors) {
       }),
       signal: AbortSignal.timeout(45000)
     });
-  } catch (e) {
-    return json({ error: "Gemini Vision connection failed", detail: scrub(e?.message) }, 502, cors);
+  } catch (error) {
+    return json({ error: "Gemini Vision connection failed", detail: scrub(error?.message) }, 502, cors);
   }
   if (!upstream.ok) {
     const err = await apiError("Gemini Vision", upstream);
     return json({ error: err.message }, upstream.status, cors);
   }
   const result = await upstream.json();
-  const reply = (result.candidates?.[0]?.content?.parts || []).filter(p => typeof p.text === "string").map(p => p.text).join("\n").trim();
+  const reply = (result.candidates?.[0]?.content?.parts || []).filter(part => typeof part.text === "string").map(part => part.text).join("\n").trim();
   if (!reply) return json({ error: result.promptFeedback?.blockReason
     ? "Image request blocked: " + result.promptFeedback.blockReason
     : "Gemini Vision returned an empty response" }, 502, cors);
-  return json({ ok: true, reply, model }, 200, cors);
+  return json({ ok: true, reply, model, provider: "gemini" }, 200, cors);
+}
+
+/* ---------------- POST /creative — NVIDIA FLUX.2 Klein image generation/editing ---------------- */
+async function handleCreative(request, env, cors) {
+  if (!env.NVIDIA_API_KEY) return json({ error: "NVIDIA_API_KEY is not configured" }, 503, cors);
+  const parsed = await readJson(request, cors);
+  if (parsed.error) return parsed.error;
+  const input = parsed.body || {};
+  const mode = String(input.mode || "generate").toLowerCase();
+  const prompt = String(input.prompt || "").trim().slice(0, 2000);
+  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image\/[^;]+;base64,/, "");
+  const mimeType = String(input.mimeType || "image/jpeg").toLowerCase();
+  if (!["generate", "edit"].includes(mode)) return json({ error: "mode must be generate or edit" }, 400, cors);
+  if (!prompt) return json({ error: "prompt is required" }, 400, cors);
+  if (mode === "edit" && !imageBase64) return json({ error: "An input image is required for edit mode" }, 400, cors);
+  if (imageBase64 && !["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+    return json({ error: "Only JPEG, PNG and WebP input images are supported" }, 415, cors);
+  }
+  if (imageBase64.length > 6_500_000) return json({ error: "Image too large; choose a smaller image" }, 413, cors);
+  if (imageBase64 && !/^[A-Za-z0-9+/]*={0,2}$/.test(imageBase64)) {
+    return json({ error: "Malformed imageBase64" }, 400, cors);
+  }
+  const model = "black-forest-labs/flux.2-klein-4b";
+  const endpoint = String(env.NVIDIA_IMAGE_ENDPOINT ||
+    "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b");
+  if (!endpoint.startsWith("https://ai.api.nvidia.com/")) {
+    return json({ error: "NVIDIA_IMAGE_ENDPOINT must use the official NVIDIA API host" }, 500, cors);
+  }
+  const requestBody = { prompt, width: 1024, height: 1024, steps: 4 };
+  if (mode === "edit") {
+    requestBody.mode = "Image Editing";
+    requestBody.image = "data:" + mimeType + ";base64," + imageBase64;
+  }
+  let upstream;
+  try {
+    upstream = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": "Bearer " + env.NVIDIA_API_KEY
+      },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(110000)
+    });
+  } catch (error) {
+    return json({ error: "NVIDIA image service connection failed", detail: scrub(error?.message) }, 502, cors);
+  }
+  if (!upstream.ok) {
+    const err = await apiError("NVIDIA FLUX.2 Klein", upstream);
+    return json({ error: err.message }, upstream.status, cors);
+  }
+  const result = await upstream.json().catch(() => ({}));
+  const artifact = result?.artifacts?.[0];
+  const image = typeof artifact?.base64 === "string" ? artifact.base64 : "";
+  if (!image || artifact?.finishReason === "CONTENT_FILTERED" || artifact?.finishReason === "ERROR") {
+    return json({
+      error: artifact?.finishReason === "CONTENT_FILTERED"
+        ? "NVIDIA ने इस image request को content safety के कारण रोक दिया।"
+        : "NVIDIA image service ने usable image नहीं लौटाई।"
+    }, 502, cors);
+  }
+  if (image.length > 12_000_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(image)) {
+    return json({ error: "NVIDIA returned an invalid image payload" }, 502, cors);
+  }
+  return json({
+    ok: true, mode, model, mimeType: "image/jpeg", imageBase64: image,
+    finishReason: artifact.finishReason || "SUCCESS"
+  }, 200, cors);
 }
 
 /* ---------------- POST /document — PDF analysis via Gemini ---------------- */
@@ -1350,7 +1500,7 @@ function statusPayload(env) {
     characterPersona: true,
     voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES), deviceUses: "nexula" },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
-    endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/document"],
+    endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/creative", "/document"],
     stt: { engine: lastSttEngine, deepgramBlocked: Date.now() < deepgramBlockedUntil, geminiDailyLimit: geminiSttLimit(env), geminiDailyCount: geminiSttDay === istDayKey() ? geminiSttCount : 0 },
     deepgramKeyFormat: deepgramApiKey(env).valid ? "ok" : "malformed",
     configured: {
@@ -1358,6 +1508,8 @@ function statusPayload(env) {
       db: !!env.DB,
       cloudflare: !!env.AI,
       nvidia: !!env.NVIDIA_API_KEY,
+      nvidiaImage: !!env.NVIDIA_API_KEY,
+      nvidiaVision: !!env.NVIDIA_API_KEY,
       deepgram: !!env.DEEPGRAM_API_KEY,
       claude: !!(env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY),
       openai: !!env.OPENAI_API_KEY,
@@ -1420,6 +1572,7 @@ export default {
         case "/tts-human/riya": return await handleTtsHuman(request, env, cors, "riya");
         case "/stt": return await handleSTT(request, env, cors);
         case "/vision": return await handleVision(request, env, cors);
+        case "/creative": return await handleCreative(request, env, cors);
         case "/document": return await handleDocument(request, env, cors);
         default: return json({ error: "Not found" }, 404, cors);
       }
