@@ -6,7 +6,7 @@
 // Routes: GET /, GET /status, POST /chat, /tts, /tts-human, /stt, /vision, /document,
 //         GET /voice-studio and POST /voice-state|design|test|save (admin token only)
 
-const VERSION = "5.9.8";
+const VERSION = "5.9.9";
 const MAX_MSG_CHARS = 6000;
 const MAX_HISTORY = 20;
 const MAX_TTS_CHARS = 800;
@@ -1022,7 +1022,8 @@ async function handleVision(request, env, cors) {
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
   const input = parsed.body || {};
-  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image\/[^;]+;base64,/, "");
+  const rawImage = String(input.imageBase64 || "");
+  const imageBase64 = rawImage.startsWith("data:image/") ? rawImage.slice(rawImage.indexOf(",") + 1) : rawImage;
   const mimeType = String(input.mimeType || "image/jpeg").toLowerCase();
   const question = String(input.question || "Describe this image and read any visible text.").trim().slice(0, 2000);
   if (!imageBase64) return json({ error: "imageBase64 is required" }, 400, cors);
@@ -1111,7 +1112,8 @@ async function handleCreative(request, env, cors) {
   const input = parsed.body || {};
   const mode = String(input.mode || "generate").toLowerCase();
   const prompt = String(input.prompt || "").trim().slice(0, 2000);
-  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image\/[^;]+;base64,/, "");
+  const rawImage = String(input.imageBase64 || "");
+  const imageBase64 = rawImage.startsWith("data:image/") ? rawImage.slice(rawImage.indexOf(",") + 1) : rawImage;
   const mimeType = String(input.mimeType || "image/jpeg").toLowerCase();
   if (!["generate", "edit"].includes(mode)) return json({ error: "mode must be generate or edit" }, 400, cors);
   if (!prompt) return json({ error: "prompt is required" }, 400, cors);
@@ -1134,24 +1136,52 @@ async function handleCreative(request, env, cors) {
     requestBody.mode = "Image Editing";
     requestBody.image = "data:" + mimeType + ";base64," + imageBase64;
   }
-  let upstream;
-  try {
-    upstream = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "Authorization": "Bearer " + env.NVIDIA_API_KEY
-      },
-      body: JSON.stringify(requestBody),
-      signal: AbortSignal.timeout(110000)
-    });
-  } catch (error) {
-    return json({ error: "NVIDIA image service connection failed", detail: scrub(error?.message) }, 502, cors);
+
+  // Retry exactly once only when the outbound connection itself fails.
+  // Provider HTTP errors (401/403/429/5xx) are returned unchanged and are not retried.
+  const diagnosticId = crypto.randomUUID();
+  let upstream = null;
+  let connectionError = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "Authorization": "Bearer " + env.NVIDIA_API_KEY
+        },
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(110000)
+      });
+      connectionError = null;
+      break;
+    } catch (error) {
+      connectionError = error;
+      console.error("creative_nvidia_connection_failure", JSON.stringify({
+        diagnosticId,
+        attempt,
+        errorName: String(error?.name || "Error").slice(0, 80),
+        errorMessage: scrub(error?.message)
+      }));
+      if (attempt === 2) {
+        const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+        return json({
+          error: "NVIDIA image service connection failed",
+          detail: scrub(error?.message),
+          code: timedOut ? "NVIDIA_UPSTREAM_TIMEOUT" : "NVIDIA_UPSTREAM_CONNECTION",
+          diagnosticId,
+          attempts: attempt
+        }, 502, cors);
+      }
+    }
+  }
+  if (connectionError || !upstream) {
+    return json({ error: "NVIDIA image service connection failed", code: "NVIDIA_UPSTREAM_CONNECTION", diagnosticId }, 502, cors);
   }
   if (!upstream.ok) {
     const err = await apiError("NVIDIA FLUX.2 Klein", upstream);
-    return json({ error: err.message }, upstream.status, cors);
+    return json({ error: err.message, diagnosticId }, upstream.status, cors);
   }
   const result = await upstream.json().catch(() => ({}));
   const artifact = result?.artifacts?.[0];
@@ -1160,15 +1190,17 @@ async function handleCreative(request, env, cors) {
     return json({
       error: artifact?.finishReason === "CONTENT_FILTERED"
         ? "NVIDIA ने इस image request को content safety के कारण रोक दिया।"
-        : "NVIDIA image service ने usable image नहीं लौटाई।"
+        : "NVIDIA image service ने usable image नहीं लौटाई।",
+      diagnosticId
     }, 502, cors);
   }
   if (image.length > 12_000_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(image)) {
-    return json({ error: "NVIDIA returned an invalid image payload" }, 502, cors);
+    return json({ error: "NVIDIA returned an invalid image payload", diagnosticId }, 502, cors);
   }
   return json({
     ok: true, mode, model, mimeType: "image/jpeg", imageBase64: image,
-    finishReason: artifact.finishReason || "SUCCESS"
+    finishReason: artifact.finishReason || "SUCCESS",
+    diagnosticId
   }, 200, cors);
 }
 
