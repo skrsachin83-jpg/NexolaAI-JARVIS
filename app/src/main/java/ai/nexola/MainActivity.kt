@@ -279,7 +279,7 @@ class MainActivity : Activity() {
             val voiceAvatar = voiceAvatarFor(avatar)
             if (prefs.getBoolean("offline_voice_offline_enabled_${voiceAvatar.name}", false)) return@forEach
             if (avatar == ai.nexola.jarvis.Avatar.NEXULA) {
-                voice.prefetchQuick(smartCore.cleanForSpeech("Welcome Sir, Nexula is online."), voiceAvatar)
+                voice.prefetchQuick(smartCore.cleanForSpeech(if (voiceAvatar == ai.nexola.jarvis.Avatar.NEXULA) "Welcome Sir, Nexula is online." else voiceAvatar.bootLine), voiceAvatar)
             }
             (avatar.wakeLines + avatar.bootLine).distinct().forEach { line ->
                 voice.prefetchQuick(smartCore.cleanForSpeech(line), voiceAvatar)
@@ -808,16 +808,16 @@ class MainActivity : Activity() {
 
             val memoryReply = if (hasAvatarTool(ai.nexola.jarvis.ToolId.MEMORY_SAVE) ||
                 hasAvatarTool(ai.nexola.jarvis.ToolId.MEMORY_DELETE)) {
-                smartCore.forgetMemoryCommand(message)
-                    ?: smartCore.captureMemoryCommand(message)
-                    ?: smartCore.answerMemoryQuestion(message)
+                smartCore.forgetMemoryCommand(message, selectedAvatar().address, selectedAvatar().displayName)
+                    ?: smartCore.captureMemoryCommand(message, selectedAvatar().address, selectedAvatar().displayName)
+                    ?: smartCore.answerMemoryQuestion(message, selectedAvatar().address, selectedAvatar().displayName)
             } else null
             if (memoryReply != null) {
                 finishLocalReply(message, memoryReply)
                 return
             }
     
-            val localReply = smartCore.answerLocalTime(message)
+            val localReply = smartCore.answerLocalTime(message, selectedAvatar().address)
     
             if (localReply != null) {
                 finishLocalReply(message, localReply)
