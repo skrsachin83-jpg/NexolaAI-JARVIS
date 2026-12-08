@@ -36,8 +36,8 @@
     <application
         android:allowBackup="true"
         android:label="NexolaAI"
-        android:icon="@drawable/nexula_logo"
-        android:roundIcon="@drawable/nexula_logo"
+        android:icon="@mipmap/nexula_launcher"
+        android:roundIcon="@mipmap/nexula_launcher"
         android:theme="@style/AppLaunchTheme"
         android:usesCleartextTraffic="false">
 
@@ -51,34 +51,11 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".jarvis.VoiceLockActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:theme="@style/TransparentVoiceLockTheme" />
-
-        <activity
-            android:name=".WakeWordSettingsActivity"
-            android:exported="false"
-            android:label="Wake Word Settings" />
-
-        <activity
-            android:name=".WakeTestActivity"
-            android:exported="false"
-            android:label="Nexula Wake Test" />
-
-        <activity
-            android:name=".OfflineAvatarVoiceStudioActivity"
-            android:exported="false"
-            android:label="Offline Avatar Voice Studio" />
-
-        <activity
-            android:name=".VoiceTrainingActivity"
-            android:exported="false"
-            android:label="Nexula Voice Training" />
-
+        <activity android:name=".jarvis.VoiceLockActivity" android:exported="false" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" android:theme="@style/TransparentVoiceLockTheme" />
+        <activity android:name=".WakeWordSettingsActivity" android:exported="false" android:label="Wake Word Settings" />
+        <activity android:name=".WakeTestActivity" android:exported="false" android:label="Nexula Wake Test" />
+        <activity android:name=".OfflineAvatarVoiceStudioActivity" android:exported="false" android:label="Offline Avatar Voice Studio" />
+        <activity android:name=".VoiceTrainingActivity" android:exported="false" android:label="Nexula Voice Training" />
         <activity android:name=".CallReadinessActivity" android:exported="false" android:label="Call Readiness" />
         <activity android:name=".CallPickerActivity" android:exported="false" android:label="Call character" />
         <service android:name=".CallCharacterTileService" android:label="Call character" android:icon="@android:drawable/ic_btn_speak_now" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
@@ -96,20 +73,10 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-
         <receiver android:name=".WakeBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
-
         <service android:name=".MeetingNotesService" android:enabled="true" android:exported="false" android:foregroundServiceType="microphone" />
-
-        <service
-            android:name=".WakeWordService"
-            android:enabled="true"
-            android:exported="false"
-            android:stopWithTask="false"
-            android:foregroundServiceType="microphone" />
-
+        <service android:name=".WakeWordService" android:enabled="true" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="microphone" />
     </application>
-
 </manifest>
