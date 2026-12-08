@@ -514,8 +514,10 @@ async function handleChat(request, env, cors, ctx) {
   if (webContext) system += "\n\nताज़ा वेब जानकारी (ज़रूरत हो तो स्रोत का उल्लेख करो):\n" + webContext;
   if (clientSystemPrompt) system += "\n\nWORKER RULES: केवल Hindi (Devanagari) या English में उत्तर दो। किसी phone/device/external action की सफलता का दावा तब तक मत करो जब तक संबंधित tool/action ने success confirm न किया हो। स्पष्ट अनुमति के बिना कोई irreversible action मत करो।";
 
-  const mode = forcedEngine ||
-    (["auto", "nvidia", "claude", "openai", "gemini", "free"].includes(body.engine) ? body.engine : "auto");
+  const explicitEngine = ["auto", "nvidia", "claude", "openai", "gemini", "free"].includes(body.engine)
+    ? body.engine
+    : "";
+  const mode = explicitEngine || forcedEngine || "auto";
   let output;
   try {
     output = await generateReply(env, system, messages, mode, last, sources.length > 0, avatar);
