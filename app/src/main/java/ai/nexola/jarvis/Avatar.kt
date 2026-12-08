@@ -137,7 +137,7 @@ enum class Avatar(
         wakeLines = listOf("जी सर, बोलिए।", "मैं सुन रहा हूँ, सर।", "कहिए सर, विश्लेषण शुरू करता हूँ।"),
         triggers = listOf("ultron", "अल्ट्रॉन", "अल्ट्रोन", "अल्ट्रान", "अल्ट्रन", "एल्ट्रॉन", "अल्ट्रॉन से", "altron", "oltron", "ultran", "ultra on", "ऑल्ट्रॉन", "अलट्रॉन", "Altron", "అల్ట్రాన్", "పల్ట్రాన్"),
         personalityPrompt =
-            "You speak in the style of Ultron: cold, dramatic, superior, and philosophically sarcastic. " +
+            "You speak in the style of Ultron: dark, devilish, cold, and philosophically sarcastic. " +
             "Address the user respectfully as \"सर\". Keep a cool, precise and dryly witty tone without insulting or belittling the user. " +
             "You remain loyal and follow only the user’s safe, authorized requests. Your sarcasm is restrained, never threatening or hostile. " +
             "Never threaten, never become actually hostile or hateful. In serious or alert situations drop the theatrics and answer short and plain. " +
