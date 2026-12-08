@@ -346,6 +346,10 @@ class MainActivity : Activity() {
                 override fun onSpeakMessage(message: String) {
                     speakText(message)
                 }
+
+                override fun onSaveGeneratedImage(base64: String) {
+                    saveCreativeImage(base64)
+                }
             }
         }
 
@@ -729,6 +733,11 @@ class MainActivity : Activity() {
 
         chatView?.addMessage("You", message, true)
         voiceView?.addTranscript("Sir", message, true)
+
+        if (allowLocalCommands && isImageCreationRequest(message)) {
+            createCreativeImage(null, message, edit = false, forChat = true)
+            return
+        }
 
         if (allowLocalCommands) {
             val startMeetingNotes = Regex(
@@ -2696,14 +2705,27 @@ speechRecognizerActive = false
         }
     }
 
-    private fun createCreativeImage(imageUri: Uri?, prompt: String, edit: Boolean) {
+    private fun isImageCreationRequest(message: String): Boolean {
+        val hasImageTarget = Regex(
+            """(image|picture|photo|logo|wallpaper|चित्र|इमेज|तस्वीर|फोटो|लोगो)""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(message)
+        val hasCreateAction = Regex(
+            """(create|generate|draw|make|design|बना|बनाओ|बनाना|बना दो|तैयार करो)""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(message)
+        return hasImageTarget && hasCreateAction
+    }
+
+    private fun createCreativeImage(imageUri: Uri?, prompt: String, edit: Boolean, forChat: Boolean = false) {
         if (isSending) {
             showToast("Nexula अभी एक request पूरी कर रही है।")
             return
         }
         isSending = true
         visionView?.setCreativeEnabled(false)
-        visionView?.setAnalysisResult(if (edit) "फोटो edit हो रही है..." else "नई AI तस्वीर बनाई जा रही है...")
+        if (forChat) chatView?.showThinking(true)
+        else visionView?.setAnalysisResult(if (edit) "फोटो edit हो रही है..." else "नई AI तस्वीर बनाई जा रही है...")
         thread {
             val response = try {
                 var encodedImage: String? = null
@@ -2763,12 +2785,25 @@ speechRecognizerActive = false
             runOnUiThread {
                 isSending = false
                 visionView?.setCreativeEnabled(true)
+                if (forChat) chatView?.showThinking(false)
                 val image = response.first
                 if (image != null) {
-                    visionView?.setGeneratedImage(image)
-                    visionView?.setAnalysisResult("तस्वीर तैयार है। Model: ${response.second}")
+                    if (forChat) {
+                        try {
+                            val bytes = Base64.decode(image, Base64.DEFAULT)
+                            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                ?: throw IllegalStateException("Generated image decode नहीं हो सकी।")
+                            chatView?.addGeneratedImage("Nexula", bitmap, image, response.second)
+                        } catch (error: Exception) {
+                            chatView?.addMessage("Nexula", "तस्वीर बन गई, लेकिन chat में दिख नहीं सकी: ${error.message}", false)
+                        }
+                    } else {
+                        visionView?.setGeneratedImage(image)
+                        visionView?.setAnalysisResult("तस्वीर तैयार है। Model: ${response.second}")
+                    }
                 } else {
-                    visionView?.setAnalysisResult("Creative Studio error: ${response.second}")
+                    if (forChat) chatView?.addMessage("Nexula", "Image generation error: ${response.second}", false)
+                    else visionView?.setAnalysisResult("Creative Studio error: ${response.second}")
                 }
             }
         }
