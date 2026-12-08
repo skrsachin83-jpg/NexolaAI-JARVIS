@@ -24,6 +24,7 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
         fun onCameraRequested()
         fun onAnalyzeImage(imageUri: Uri, question: String)
         fun onCreateImage(imageUri: Uri?, prompt: String, edit: Boolean)
+        fun onSaveGeneratedImage(base64: String)
     }
 
     var listener: Listener? = null
@@ -42,6 +43,8 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
     private lateinit var generatedPreview: ImageView
     private lateinit var generateButton: Button
     private lateinit var editButton: Button
+    private lateinit var saveButton: Button
+    private var generatedImageBase64: String? = null
 
     private var selectedImageUri: Uri? = null
 
@@ -325,6 +328,14 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(8)
         })
+        saveButton = createButton("SAVE IMAGE TO GALLERY") {
+            generatedImageBase64?.let { listener?.onSaveGeneratedImage(it) }
+        }
+        saveButton.isEnabled = false
+        saveButton.alpha = 0.45f
+        addView(saveButton, LayoutParams(LayoutParams.MATCH_PARENT, dp(50)).apply {
+            topMargin = dp(6)
+        })
     }
 
     fun setCreativeEnabled(enabled: Boolean) {
@@ -336,10 +347,16 @@ class JarvisVisionView(context: Context) : LinearLayout(context) {
 
     fun setGeneratedImage(base64: String?) {
         if (base64.isNullOrBlank()) {
+            generatedImageBase64 = null
+            saveButton.isEnabled = false
+            saveButton.alpha = 0.45f
             generatedPreview.setImageDrawable(null)
             generatedPreview.visibility = View.GONE
             return
         }
+        generatedImageBase64 = base64
+        saveButton.isEnabled = true
+        saveButton.alpha = 1f
         try {
             val bytes = Base64.decode(base64, Base64.DEFAULT)
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
