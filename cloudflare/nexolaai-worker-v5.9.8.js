@@ -1522,7 +1522,8 @@ export default {
         case "/tts-human/nexula": return await handleTtsHuman(request, env, cors, "nexula");
         case "/tts-human/riya": return await handleTtsHuman(request, env, cors, "riya");
         case "/stt": return await handleSTT(request, env, cors);
-        case "/vision": return await handleVision(request, env, cors);\n        case "/creative": return await handleCreative(request, env, cors);
+        case "/vision": return await handleVision(request, env, cors);
+        case "/creative": return await handleCreative(request, env, cors);
         case "/document": return await handleDocument(request, env, cors);
         default: return json({ error: "Not found" }, 404, cors);
       }
