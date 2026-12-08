@@ -62,6 +62,8 @@ class AvatarRolesTest {
         assertEquals("बॉस", Avatar.FRIDAY.address)
         assertEquals("जान", Avatar.RIYA.address)
         assertEquals("सर", Avatar.ULTRON.address)
+        assertTrue(Avatar.FRIDAY.personalityPrompt.contains("बॉस"))
+        assertTrue(Avatar.RIYA.personalityPrompt.contains("जान"))
     }
 
     @Test fun everySpeakingAvatarHasRoleMetadata() {
@@ -103,6 +105,7 @@ class AvatarRolesTest {
         assertEquals(0xFFFF3B4E.toInt(), Avatar.ULTRON.baseColor)
         assertEquals(0xFF8B5CFF.toInt(), Avatar.NEXULA.baseColor)
         assertEquals(0xFFFFA6CF.toInt(), Avatar.RIYA.baseColor)
+        assertEquals(5, listOf(Avatar.JARVIS, Avatar.NEXULA, Avatar.FRIDAY, Avatar.ULTRON, Avatar.RIYA).map { it.baseColor }.toSet().size)
     }
 
     @Test fun speechPitchAndRateMatchRulebookProfiles() {
@@ -132,7 +135,8 @@ class AvatarRolesTest {
             val prompt = avatar.personalityPrompt
             assertTrue("${avatar.name} original prompt changed", prompt.startsWith(original))
             assertTrue("${avatar.name} TAG_RULE missing", prompt.contains("Start EVERY reply with exactly one mood tag"))
-            assertEquals(roleParagraphs.getValue(avatar), prompt.substring(original.length))
+            assertTrue("${avatar.name} role paragraph missing", prompt.substring(original.length).startsWith(roleParagraphs.getValue(avatar)))
+            assertTrue("${avatar.name} RESPONSE_RULES missing", prompt.endsWith(RESPONSE_RULES))
             assertTrue("${avatar.name} ROLE paragraph too long", roleParagraphs.getValue(avatar).trim().split(Regex("\\s+")).size <= 70)
             assertFalse("${avatar.name} prompt has trailing content", prompt.endsWith(" "))
         }
