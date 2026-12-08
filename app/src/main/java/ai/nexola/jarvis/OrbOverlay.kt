@@ -43,19 +43,21 @@ class OrbOverlay(private val ctx: Context) {
 
             val density = ctx.resources.displayMetrics.density
             val side = (minOf(ctx.resources.displayMetrics.widthPixels,
-                ctx.resources.displayMetrics.heightPixels) / density * 0.84f * density).toInt()
+                ctx.resources.displayMetrics.heightPixels) * 0.27f).toInt()
             val frame = FrameLayout(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 isClickable = false
                 isFocusable = false
             }
-            frame.addView(AmbientHudView(ctx), FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            // Keep the wallpaper/app visible; draw only a subtle, compact reactor.
             frame.addView(OrbView(ctx).apply {
-                alpha = 1f
-                maxFps = 30
-                animationSpeed = 1.15f
-            }, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
+                alpha = 0.72f
+                maxFps = 24
+                animationSpeed = 0.85f
+            }, FrameLayout.LayoutParams(side, side,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = (72f * density).toInt()
+            })
 
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 else WindowManager.LayoutParams.TYPE_PHONE
@@ -74,7 +76,7 @@ class OrbOverlay(private val ctx: Context) {
                 wm.addView(frame, lp)
                 root = frame
                 frame.alpha = 0f
-                frame.alpha = 1f
+                frame.animate().alpha(1f).setDuration(220L).start()
             } catch (e: Exception) {
                 root = null
                 CallDebugLog.record(ctx, "Overlay addView failed: " + e.javaClass.simpleName)

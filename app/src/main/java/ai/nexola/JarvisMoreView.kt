@@ -116,6 +116,9 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "AI PROVIDER STATUS",
             "Check available AI services", "PROVIDER_STATUS")
 
+        addOption(list, "RIYA COMPANION CHECK-INS",
+            "Optional gentle daily RIYA notification; no microphone or orb", "RIYA_CHECK_INS")
+
         addOption(list, "CHAT HISTORY",
             "View or clear saved conversations", "CHAT_HISTORY")
 

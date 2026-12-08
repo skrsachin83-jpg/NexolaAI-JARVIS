@@ -16,7 +16,7 @@ class OrbBehaviorPolicyTest {
         assertTrue(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.IN_APP_MIC))
         assertFalse(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.CHARACTER_NAME))
         assertFalse(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.SHAKE))
-        assertTrue(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.SHAKE, shakeEnabled = true))
+        assertFalse(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.SHAKE, shakeEnabled = true))
         assertTrue(OrbBehaviorPolicy.isExactWakeWord("Nexula"))
         assertFalse(OrbBehaviorPolicy.isExactWakeWord("Jarvis"))
         assertFalse(OrbBehaviorPolicy.isExactWakeWord("Nexula please"))

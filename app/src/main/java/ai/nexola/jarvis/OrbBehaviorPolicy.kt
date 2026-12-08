@@ -9,7 +9,7 @@ object OrbBehaviorPolicy {
 
     fun canActivateFromIdle(trigger: Trigger, shakeEnabled: Boolean = false): Boolean = when (trigger) {
         Trigger.NEXULA_WAKE_WORD, Trigger.IN_APP_MIC -> true
-        Trigger.SHAKE -> shakeEnabled
+        Trigger.SHAKE -> false
         Trigger.CHARACTER_NAME -> false
     }
 

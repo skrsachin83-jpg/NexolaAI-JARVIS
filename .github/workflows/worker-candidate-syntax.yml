@@ -2,13 +2,13 @@ name: Worker candidate syntax
 on:
   pull_request:
     paths:
-      - "cloudflare/nexolaai-worker-v5.9.7.js"
+      - "cloudflare/nexolaai-worker-v5.9.8.js"
       - ".github/workflows/worker-candidate-syntax.yml"
   push:
     branches:
-      - "feat/nvidia-nim-smart-routing"
+      - "feat/riya-companion-brain"
     paths:
-      - "cloudflare/nexolaai-worker-v5.9.7.js"
+      - "cloudflare/nexolaai-worker-v5.9.8.js"
       - ".github/workflows/worker-candidate-syntax.yml"
 
 jobs:
@@ -23,10 +23,10 @@ jobs:
         with:
           node-version: "22"
       - name: Check Worker syntax
-        run: node --check cloudflare/nexolaai-worker-v5.9.7.js
+        run: node --check cloudflare/nexolaai-worker-v5.9.8.js
       - name: Ensure NVIDIA key is not committed
         run: |
-          if grep -En 'nvapi-[A-Za-z0-9_-]{10,}' cloudflare/nexolaai-worker-v5.9.7.js; then
+          if grep -En 'nvapi-[A-Za-z0-9_-]{10,}' cloudflare/nexolaai-worker-v5.9.8.js; then
             echo "Possible NVIDIA API key found in source."
             exit 1
           fi

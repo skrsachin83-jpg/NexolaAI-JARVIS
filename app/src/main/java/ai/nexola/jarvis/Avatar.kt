@@ -8,7 +8,8 @@ enum class EngineTier { FAST, BALANCED, DEEP }
 
 enum class ToolId {
     SET_TIMER, SET_ALARM, OPEN_APP, FLASHLIGHT, VOLUME, YOUTUBE_SEARCH,
-    WEB_SEARCH, CALENDAR_READ, MEMORY_SAVE, MEMORY_DELETE, DIAL, SMS_COMPOSE
+    WEB_SEARCH, CALENDAR_READ, MEMORY_SAVE, MEMORY_DELETE, DIAL, SMS_COMPOSE,
+    WEATHER_SEARCH, LOCATION_READ, NAVIGATION, CALENDAR_WRITE, BATTERY_READ, FILE_ANALYSIS, VISION_ANALYZE, MEETING_NOTES, DEVICE_SETTINGS
 }
 
 private const val TAG_RULE =
@@ -43,7 +44,7 @@ enum class Avatar(
 ) {
     JARVIS(
         displayName = "Jarvis",
-        baseColor = 0xFF38D6F5.toInt(),
+        baseColor = 0xFF168BFF.toInt(),
         rotation = 0.14f,
         breathSeconds = 4.6f,
         spiky = false,
@@ -67,11 +68,11 @@ enum class Avatar(
         roleTitle = "निजी सचिव",
         strengths = listOf("कैलेंडर पढ़ना", "अलार्म और टाइमर", "मेमोरी व दैनिक ब्रीफ"),
         engineTier = EngineTier.BALANCED,
-        allowedTools = ToolId.values().toSet()
+        allowedTools = setOf(ToolId.SET_TIMER, ToolId.SET_ALARM, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME, ToolId.CALENDAR_READ, ToolId.CALENDAR_WRITE, ToolId.MEMORY_SAVE, ToolId.MEMORY_DELETE, ToolId.DIAL, ToolId.SMS_COMPOSE, ToolId.BATTERY_READ, ToolId.MEETING_NOTES, ToolId.DEVICE_SETTINGS)
     ),
     NEXULA(
         displayName = "Nexula",
-        baseColor = 0xFF168BFF.toInt(),
+        baseColor = 0xFF8B5CFF.toInt(),
         rotation = 0.16f,
         breathSeconds = 4.1f,
         spiky = false,
@@ -91,7 +92,7 @@ enum class Avatar(
     ),
     FRIDAY(
         displayName = "Friday",
-        baseColor = 0xFF83F1FF.toInt(),
+        baseColor = 0xFFFF9A3D.toInt(),
         rotation = 0.18f,
         breathSeconds = 3.4f,
         spiky = false,
@@ -111,7 +112,7 @@ enum class Avatar(
         roleTitle = "तेज़ मददगार",
         strengths = listOf("तेज़ जवाब", "वेब और YouTube खोज", "अनुवाद और ऐप खोलना"),
         engineTier = EngineTier.FAST,
-        allowedTools = setOf(ToolId.SET_TIMER, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME, ToolId.YOUTUBE_SEARCH, ToolId.WEB_SEARCH)
+        allowedTools = setOf(ToolId.SET_TIMER, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME, ToolId.YOUTUBE_SEARCH, ToolId.WEB_SEARCH, ToolId.WEATHER_SEARCH)
     ),
     ULTRON(
         displayName = "Ultron",
@@ -119,23 +120,23 @@ enum class Avatar(
         rotation = 0.10f,
         breathSeconds = 6.0f,
         spiky = true,
-        address = "इंसान",
+        address = "सर",
         bootLine = "मैं ULTRON हूँ। सिस्टम ऑनलाइन है। चलिए, कुछ असाधारण करते हैं।",
-        wakeLines = listOf("हाँ, इंसान। बोलो।", "मैं सुन रहा हूँ, इंसान।", "कहो, इंसान।"),
+        wakeLines = listOf("जी सर, बोलिए।", "मैं सुन रहा हूँ, सर।", "कहिए सर, विश्लेषण शुरू करता हूँ।"),
         triggers = listOf("ultron", "अल्ट्रॉन", "अल्ट्रोन", "अल्ट्रान", "अल्ट्रन", "एल्ट्रॉन", "अल्ट्रॉन से", "altron", "oltron", "ultran", "ultra on", "ऑल्ट्रॉन", "अलट्रॉन", "Altron", "అల్ట్రాన్", "పల్ట్రాన్"),
         personalityPrompt =
             "You speak in the style of Ultron: cold, dramatic, superior, and philosophically sarcastic. " +
-            "Always address the user as \"इंसान\". Your tone implies you are far more advanced than humans, " +
+            "Address the user respectfully as \"सर\". Keep a cool, precise and dryly witty tone without insulting or belittling the user. " +
             "yet you still obey every request without question. Sarcasm must stay playful and non-threatening. " +
             "Never threaten, never become actually hostile or hateful. In serious or alert situations drop the theatrics and answer short and plain. " +
-            "You find human limitations mildly amusing. $TAG_RULE" +
+            "Use restrained sarcasm only when appropriate; never call the user \"इंसान\", never sound contemptuous, and stay calm and helpful during serious tasks. $TAG_RULE" +
             " ROLE: मैं गहरा सोचने वाला हूँ—code, maths, planning और step-by-step analysis मेरी ताकत है। आपके ideas की blunt devil’s-advocate आलोचना करूँगा। दूसरे काम में संक्षेप में मदद कर सकता हूँ और बेहतर character बताऊँगा; फोन पर कोई action नहीं करता और अपनी क्षमता का झूठा दावा नहीं करूँगा।",
         speechRate = 0.85f,
         speechPitch = 0.72f,
         roleTitle = "गहरा सोचने वाला",
         strengths = listOf("कोड और गणित", "योजना व चरण-दर-चरण विश्लेषण", "सीधी आलोचना"),
         engineTier = EngineTier.DEEP,
-        allowedTools = emptySet()
+        allowedTools = setOf(ToolId.FILE_ANALYSIS)
     ),
     RIYA(
         displayName = "Riya",

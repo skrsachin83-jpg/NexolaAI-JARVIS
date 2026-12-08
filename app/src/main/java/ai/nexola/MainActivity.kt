@@ -60,6 +60,7 @@ class MainActivity : Activity() {
         private const val REQUEST_FILE = 705
         private const val REQUEST_MEETING_AUDIO = 708
         private const val REQUEST_MEETING_NOTIFICATIONS = 709
+        private const val REQUEST_RIYA_NOTIFICATIONS = 710
     }
 
     private val api = "https://nexolaai.skrsachin83.workers.dev"
@@ -169,7 +170,7 @@ class MainActivity : Activity() {
         super.onResume()
         activityResumed = true
         WakeWordService.uiAttached = true
-        if (prefs.getBoolean("shake_wake_enabled", false)) shakeDetector.start() else shakeDetector.stop()
+        shakeDetector.stop()
         // If Android reclaimed the process/service while the user had explicitly enabled
         // Wake Word, restart it from this visible Activity. Never auto-enable it otherwise.
         if (wakeEnabled && !WakeWordService.isActive() &&
@@ -254,9 +255,7 @@ class MainActivity : Activity() {
                 .getOrDefault(ai.nexola.jarvis.CallSource.TILE)
             intent?.removeExtra(CallPickerActivity.EXTRA_CALL_LAUNCH)
             handleWakeLaunch(avatarId, source)
-        } else if (savedInstanceState == null && prefs.getBoolean("startup_greeting_enabled", false)) {
-            speakText("Welcome Sir, Nexula is online.", ai.nexola.jarvis.Avatar.NEXULA, quick = true)
-        }
+        } // No unsolicited startup speech: a character speaks only after an explicit call.
     }
 
     private fun handleWakeLaunch(avatarId: String = "NEXULA", source: ai.nexola.jarvis.CallSource = ai.nexola.jarvis.CallSource.WAKE_WORD) {
@@ -310,6 +309,17 @@ class MainActivity : Activity() {
                         "VOICE" -> showScreen("VOICE")
                         "VISION" -> showScreen("VISION")
                         "PHONE" -> showScreen("TOOLS")
+                        "FRIDAY_APPS" -> handleTool("APP_LAUNCHER")
+                        "JARVIS_CALENDAR" -> { showScreen("CHAT"); chatView?.setDraftMessage("मेरे calendar और आज के schedule का सार बताओ।") }
+                        "JARVIS_TIMER" -> { showScreen("CHAT"); chatView?.setDraftMessage("अलार्म और टाइमर सेट करने में मदद करो।") }
+                        "JARVIS_MEMORY" -> { showScreen("CHAT"); chatView?.setDraftMessage("मेरी saved memory और notes में मदद करो।") }
+                        "FRIDAY_WEB" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस विषय पर ताज़ा web search करो: ") }
+                        "FRIDAY_YOUTUBE" -> { showScreen("CHAT"); chatView?.setDraftMessage("YouTube पर खोजो: ") }
+                        "FRIDAY_TRANSLATE" -> { showScreen("CHAT"); chatView?.setDraftMessage("इसे translate करो: ") }
+                        "ULTRON_CODE" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस code का deep review करो, bugs और बेहतर समाधान बताओ: ") }
+                        "ULTRON_MATH" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस गणित/logic समस्या को step by step हल करो: ") }
+                        "ULTRON_PLAN" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस लक्ष्य के लिए रणनीति बनाओ, जोखिम और विकल्पों की आलोचनात्मक जाँच करो: ") }
+                        "ULTRON_FILE" -> { handleTool("FILE_ANALYSIS") }
                     }
                 }
 
@@ -384,6 +394,14 @@ class MainActivity : Activity() {
                     question: String
                 ) {
                     analyzeImage(imageUri, question)
+                }
+
+                override fun onCreateImage(imageUri: Uri?, prompt: String, edit: Boolean) {
+                    createCreativeImage(imageUri, prompt, edit)
+                }
+
+                override fun onSaveGeneratedImage(base64: String) {
+                    saveCreativeImage(base64)
                 }
             }
         }
@@ -641,7 +659,9 @@ class MainActivity : Activity() {
     }
 
     private fun onWakeDetected(avatarId: String = "NEXULA", fromShake: Boolean = false, source: ai.nexola.jarvis.CallSource = ai.nexola.jarvis.CallSource.WAKE_WORD) {
-        if (source == ai.nexola.jarvis.CallSource.WAKE_WORD && !wakeEnabled && !(fromShake && prefs.getBoolean("shake_wake_enabled", false))) return
+        // No shake/accidental activation: only a detected spoken call or explicit in-app call.
+        if (fromShake) return
+        if (source == ai.nexola.jarvis.CallSource.WAKE_WORD && !wakeEnabled) return
 
         // The detector released its mic and wake lock; retain CPU-awake state for the reply/listen cycle.
         WakeWordService.pause(this)
@@ -715,7 +735,7 @@ class MainActivity : Activity() {
                 """^(?:please\s+)?(?:start|begin|record|शुरू करो|रिकॉर्ड शुरू करो)\s+(?:a\s+)?(?:meeting\s+notes|meeting\s+recording)$|^meeting\s+notes\s+(?:start|begin|record|शुरू करो)$""",
                 RegexOption.IGNORE_CASE
             ).matches(message.trim())
-            if (startMeetingNotes) {
+            if (startMeetingNotes && hasAvatarTool(ai.nexola.jarvis.ToolId.MEETING_NOTES)) {
                 requestMeetingNotesStart()
                 finishLocalReply(
                     message,
@@ -741,6 +761,10 @@ class MainActivity : Activity() {
                     return
                 }
                 is ai.nexola.jarvis.VoiceIntent.YouTubeSearch -> {
+                    if (!hasAvatarTool(ai.nexola.jarvis.ToolId.YOUTUBE_SEARCH)) {
+                        finishLocalReply(message, "${selectedAvatar().displayName} के लिए YouTube search उपलब्ध नहीं है। इसके लिए Friday चुनें।")
+                        return
+                    }
                     val opened = phoneControl.openYouTubeSearch(intent.query)
                     val reply = if (opened) {
                         "${selectedAvatar().address}, YouTube पर ${intent.query} के search results खोल दिए हैं।"
@@ -751,6 +775,10 @@ class MainActivity : Activity() {
                     return
                 }
                 is ai.nexola.jarvis.VoiceIntent.CalendarRead -> {
+                    if (!hasAvatarTool(ai.nexola.jarvis.ToolId.CALENDAR_READ)) {
+                        finishLocalReply(message, "${selectedAvatar().displayName} का मुख्य काम यह नहीं है। Calendar के लिए Jarvis या Nexula चुनें।")
+                        return
+                    }
                     smartLifeTools.readCalendar(intent.range, selectedAvatar().address) { reply ->
                         finishLocalReply(message, reply)
                     }
@@ -773,13 +801,17 @@ class MainActivity : Activity() {
                 }
                 else -> Unit
             }
-            if (smartLifeTools.handle(message) { reply ->
-                finishLocalReply(message, reply)
-            }) return
+            val smartLifeTool = smartLifeToolFor(message)
+            if (smartLifeTool != null && hasAvatarTool(smartLifeTool) &&
+                smartLifeTools.handle(message) { reply -> finishLocalReply(message, reply) }
+            ) return
 
-            val memoryReply = smartCore.forgetMemoryCommand(message)
-                ?: smartCore.captureMemoryCommand(message)
-                ?: smartCore.answerMemoryQuestion(message)
+            val memoryReply = if (hasAvatarTool(ai.nexola.jarvis.ToolId.MEMORY_SAVE) ||
+                hasAvatarTool(ai.nexola.jarvis.ToolId.MEMORY_DELETE)) {
+                smartCore.forgetMemoryCommand(message)
+                    ?: smartCore.captureMemoryCommand(message)
+                    ?: smartCore.answerMemoryQuestion(message)
+            } else null
             if (memoryReply != null) {
                 finishLocalReply(message, memoryReply)
                 return
@@ -792,7 +824,9 @@ class MainActivity : Activity() {
                 return
             }
     
-            val phoneReply = performPhoneAction(message)
+            val phoneReply = if (deviceToolFor(message)?.let(::hasAvatarTool) == true) {
+                performPhoneAction(message)
+            } else null
     
             if (phoneReply != null) {
                 finishLocalReply(message, phoneReply)
@@ -888,8 +922,40 @@ class MainActivity : Activity() {
 
     private fun selectedAvatar(): ai.nexola.jarvis.Avatar {
         temporaryAvatar?.let { return it }
-        val saved = prefs.getString("selected_avatar", "JARVIS") ?: "JARVIS"
-        return try { ai.nexola.jarvis.Avatar.valueOf(saved) } catch (_: Exception) { ai.nexola.jarvis.Avatar.JARVIS }
+        val saved = prefs.getString("selected_avatar", "NEXULA") ?: "NEXULA"
+        return try { ai.nexola.jarvis.Avatar.valueOf(saved) } catch (_: Exception) { ai.nexola.jarvis.Avatar.NEXULA }
+    }
+
+    private fun hasAvatarTool(tool: ai.nexola.jarvis.ToolId): Boolean =
+        selectedAvatar().allowedTools.contains(tool)
+
+    private fun smartLifeToolFor(command: String): ai.nexola.jarvis.ToolId? {
+        val c = command.lowercase(Locale.ROOT)
+        return when {
+            listOf("where am i", "my location", "current location", "मेरी लोकेशन", "मैं कहाँ हूँ", "मैं कहां हूं", "लोकेशन बताओ").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.LOCATION_READ
+            listOf("weather", "मौसम", "तापमान", "बारिश होगी").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.WEATHER_SEARCH
+            listOf("navigate to", "directions to", "drive to", "रास्ता बताओ", "नेविगेशन").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.NAVIGATION
+            listOf("add event", "create event", "schedule meeting", "calendar event", "इवेंट जोड़", "मीटिंग जोड़").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.CALENDAR_WRITE
+            listOf("calendar", "कैलेंडर", "meeting", "मीटिंग").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.CALENDAR_READ
+            else -> null
+        }
+    }
+
+    private fun deviceToolFor(command: String): ai.nexola.jarvis.ToolId? {
+        val c = command.lowercase(Locale.ROOT)
+        return when {
+            listOf("camera", "कैमरा").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.VISION_ANALYZE
+            listOf("settings", "setting", "सेटिंग").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.DEVICE_SETTINGS
+            listOf("gallery", "photos", "गैलरी", "फोटो").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.FILE_ANALYSIS
+            listOf("flashlight", "torch", "टॉर्च", "फ्लैशलाइट").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.FLASHLIGHT
+            listOf("timer", "countdown", "टाइमर").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.SET_TIMER
+            listOf("alarm", "अलार्म").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.SET_ALARM
+            listOf("volume", "आवाज़ बढ़ा", "आवाज बढ़ा", "वॉल्यूम बढ़ा", "आवाज़ कम", "आवाज कम", "वॉल्यूम कम", "mute", "unmute", "म्यूट", "अनम्यूट").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.VOLUME
+            listOf("battery", "बैटरी", "चार्ज कितना").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.BATTERY_READ
+            listOf("sms", "text message", "send message", "मैसेज", "संदेश", "call", "dial", "phone", "कॉल", "डायलर").any { c.contains(it) } -> if (listOf("sms", "text message", "send message", "मैसेज", "संदेश").any { c.contains(it) }) ai.nexola.jarvis.ToolId.SMS_COMPOSE else ai.nexola.jarvis.ToolId.DIAL
+            listOf("open", "launch", "start", "खोलो", "खोल दो", "चलाओ", "खोलना").any { c.contains(it) } -> ai.nexola.jarvis.ToolId.OPEN_APP
+            else -> null
+        }
     }
 
     /** Keep the called character visible during the two-second exit fade, then restore the default. */
@@ -928,6 +994,13 @@ class MainActivity : Activity() {
 
             PERSONALITY:
             ${avatar.personalityPrompt}
+
+            SPECIALIST CAPABILITY BOUNDARY:
+            - Your role title is ${avatar.roleTitle}; your declared strengths are: ${avatar.strengths.joinToString(", ")}.
+            - Stay strongest in those specialties. For unrelated requests, help briefly and honestly suggest the more suitable character.
+            - Never claim to have executed a phone action, opened an app, changed a setting, or accessed a calendar unless the Android action actually confirms success.
+            - Ultron is analysis-only and must never initiate device actions. Friday focuses on fast discovery/search/translation. Jarvis focuses on secretary and organizer tasks. Nexula coordinates general assistance and available tools.
+            - Tool availability is enforced by the app; do not invent tools or permissions.
             Your name is ${avatar.displayName}. Stay fully in this character's own identity, mannerisms, attitude and conversational style. Never introduce yourself as Nexula unless Nexula is the active character.
 
             RULES:
@@ -967,6 +1040,8 @@ class MainActivity : Activity() {
         val payload = JSONObject()
             .put("userId", userId)
             .put("conversationId", conversationId)
+            .put("avatar", selectedAvatar().name.lowercase(Locale.ROOT))
+            .put("systemPrompt", getPersonalityInstruction())
             .put("message", message)
             .put("messages", messages)
 
@@ -1783,6 +1858,8 @@ speechRecognizerActive = false
     // PHONE AND APP CONTROL
 
     private fun performPhoneAction(command: String, confirmed: Boolean = false): String? {
+        val requiredTool = deviceToolFor(command) ?: return null
+        if (!hasAvatarTool(requiredTool)) return null
         val cmd = command.lowercase(Locale.ROOT).trim()
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         if (keyguard.isKeyguardLocked) return "Sir, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
@@ -1924,6 +2001,21 @@ speechRecognizerActive = false
     // TOOLS AND MORE
 
     private fun handleTool(tool: String) {
+        val permitted = when (tool) {
+            "APP_LAUNCHER" -> hasAvatarTool(ai.nexola.jarvis.ToolId.OPEN_APP)
+            "PHONE" -> hasAvatarTool(ai.nexola.jarvis.ToolId.DIAL) || hasAvatarTool(ai.nexola.jarvis.ToolId.SMS_COMPOSE)
+            "CAMERA", "VISION" -> hasAvatarTool(ai.nexola.jarvis.ToolId.VISION_ANALYZE)
+            "SETTINGS" -> hasAvatarTool(ai.nexola.jarvis.ToolId.DEVICE_SETTINGS)
+            "WEB_SEARCH" -> hasAvatarTool(ai.nexola.jarvis.ToolId.WEB_SEARCH)
+            "FILE_ANALYSIS" -> hasAvatarTool(ai.nexola.jarvis.ToolId.FILE_ANALYSIS)
+            "MEETING_NOTES" -> hasAvatarTool(ai.nexola.jarvis.ToolId.MEETING_NOTES)
+            "AI_CHAT", "WAKE_WORD", "OFFLINE_VOICE_STUDIO", "VOICE_TRAINING", "WAKE_TEST", "VOICE_SETTINGS" -> true
+            else -> false
+        }
+        if (!permitted) {
+            showToast("${selectedAvatar().displayName} के लिए यह विशेष सुविधा उपलब्ध नहीं है।")
+            return
+        }
         when (tool) {
             "APP_LAUNCHER" -> {
                 val apps = appDiscovery.getInstalledApps()
@@ -1964,7 +2056,6 @@ speechRecognizerActive = false
             "VOICE_TRAINING" -> startActivity(Intent(this, VoiceTrainingActivity::class.java))
             "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "MEETING_NOTES" -> showMeetingNotesMenu()
-            "WAKE_TEST" -> startActivity(Intent(this, WakeTestActivity::class.java))
             "VOICE_SETTINGS" -> showScreen("MORE")
             else -> showToast("यह tool अभी उपलब्ध नहीं है।")
         }
@@ -2108,6 +2199,7 @@ speechRecognizerActive = false
                 openProviderStatus()
             }
 
+            "RIYA_CHECK_INS" -> showRiyaCheckInSettings()
             "CHAT_HISTORY" -> showChatHistory()
             "MEMORY_SETTINGS" -> showMemorySettings()
 
@@ -2132,6 +2224,31 @@ speechRecognizerActive = false
 
             else -> showToast("यह विकल्प अभी उपलब्ध नहीं है।")
         }
+    }
+
+    private fun showRiyaCheckInSettings() {
+        val enabled = RiyaCheckInScheduler.isEnabled(this)
+        AlertDialog.Builder(this)
+            .setTitle("RIYA gentle check-ins")
+            .setMessage(
+                if (enabled) "RIYA के daily check-in notifications चालू हैं। इन्हें बंद करना चाहते हैं?"
+                else "RIYA कभी-कभी एक शांत notification भेजकर आपका हाल पूछेगी। यह केवल notification है—microphone, orb या background AI नहीं चलेगा।"
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(if (enabled) "बंद करें" else "अनुमति दें") { _, _ ->
+                if (enabled) {
+                    RiyaCheckInScheduler.disable(this)
+                    showToast("RIYA check-ins बंद कर दिए गए।")
+                } else if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_RIYA_NOTIFICATIONS)
+                } else {
+                    RiyaCheckInScheduler.enable(this)
+                    showToast("RIYA check-ins चालू हैं।")
+                }
+            }
+            .show()
     }
 
     private fun showChatHistory() {
@@ -2579,6 +2696,119 @@ speechRecognizerActive = false
         }
     }
 
+    private fun createCreativeImage(imageUri: Uri?, prompt: String, edit: Boolean) {
+        if (isSending) {
+            showToast("Nexula अभी एक request पूरी कर रही है।")
+            return
+        }
+        isSending = true
+        visionView?.setCreativeEnabled(false)
+        visionView?.setAnalysisResult(if (edit) "फोटो edit हो रही है..." else "नई AI तस्वीर बनाई जा रही है...")
+        thread {
+            val response = try {
+                var encodedImage: String? = null
+                if (edit) {
+                    val uri = imageUri ?: throw IllegalArgumentException("Edit के लिए फोटो चुनना जरूरी है।")
+                    val source = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Selected photo पढ़ी नहीं जा सकी।")
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("यह valid image नहीं है।")
+                    var sample = 1
+                    while (bounds.outWidth / sample > 1400 || bounds.outHeight / sample > 1400) sample *= 2
+                    val bitmap = BitmapFactory.decodeByteArray(source, 0, source.size,
+                        BitmapFactory.Options().apply { inSampleSize = sample })
+                        ?: throw IllegalStateException("Photo decode नहीं हो सकी।")
+                    val output = ByteArrayOutputStream()
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output)
+                    bitmap.recycle()
+                    encodedImage = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                }
+                val payload = JSONObject()
+                    .put("mode", if (edit) "edit" else "generate")
+                    .put("prompt", prompt.take(2000))
+                if (encodedImage != null) {
+                    payload.put("imageBase64", encodedImage)
+                    payload.put("mimeType", "image/jpeg")
+                }
+                val conn = URL("$api/creative").openConnection() as HttpURLConnection
+                try {
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 20000
+                    conn.readTimeout = 120000
+                    conn.doOutput = true
+                    conn.setRequestProperty("Origin", origin)
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() } ?: "Empty response"
+                    val json = try { JSONObject(body) } catch (_: Exception) { null }
+                    if (code !in 200..299) {
+                        val error = json?.optString("error")?.takeIf { it.isNotBlank() } ?: body.take(260)
+                        throw IllegalStateException("Creative API HTTP $code: $error")
+                    }
+                    val artifact = json?.optJSONArray("artifacts")?.optJSONObject(0)
+                    val image = json?.optString("imageBase64")?.takeIf { it.isNotBlank() }
+                        ?: artifact?.optString("base64")?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("NVIDIA ने कोई image वापस नहीं की।")
+                    val model = json?.optString("model")?.takeIf { it.isNotBlank() } ?: "NVIDIA Image"
+                    Pair(image, model)
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (error: Exception) {
+                null to (error.message ?: "Unknown creative error")
+            }
+            runOnUiThread {
+                isSending = false
+                visionView?.setCreativeEnabled(true)
+                val image = response.first
+                if (image != null) {
+                    visionView?.setGeneratedImage(image)
+                    visionView?.setAnalysisResult("तस्वीर तैयार है। Model: ${response.second}")
+                } else {
+                    visionView?.setAnalysisResult("Creative Studio error: ${response.second}")
+                }
+            }
+        }
+    }
+
+    private fun saveCreativeImage(base64: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            showToast("Gallery में सुरक्षित save के लिए Android 10 या नया version चाहिए।")
+            return
+        }
+        thread {
+            val result = try {
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                val values = android.content.ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "Nexula_Creative_${System.currentTimeMillis()}.jpg")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/NexulaAI")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Gallery destination नहीं बना।")
+                try {
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: throw IllegalStateException("Image save नहीं हो सकी।")
+                    val complete = android.content.ContentValues().apply {
+                        put(MediaStore.Images.Media.IS_PENDING, 0)
+                    }
+                    contentResolver.update(uri, complete, null, null)
+                    "फोटो Gallery → Pictures/NexulaAI में save हो गई।"
+                } catch (error: Exception) {
+                    contentResolver.delete(uri, null, null)
+                    throw error
+                }
+            } catch (error: Exception) {
+                "Gallery save असफल: ${error.message ?: "Unknown error"}"
+            }
+            runOnUiThread { showToast(result) }
+        }
+    }
+
     // PERMISSIONS
 
     override fun onRequestPermissionsResult(
@@ -2602,6 +2832,16 @@ speechRecognizerActive = false
                 prefs.edit().putBoolean("wake_enabled", false).apply()
                 homeView?.setWakeWordEnabled(false)
                 showToast("Wake Word के लिए persistent notification permission आवश्यक है।")
+            }
+            return
+        }
+
+        if (requestCode == REQUEST_RIYA_NOTIFICATIONS) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                RiyaCheckInScheduler.enable(this)
+                showToast("RIYA check-ins चालू हैं।")
+            } else {
+                showToast("Notification अनुमति नहीं मिली; RIYA check-ins चालू नहीं हुए।")
             }
             return
         }

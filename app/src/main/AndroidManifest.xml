@@ -55,7 +55,7 @@
             android:excludeFromRecents="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+            android:theme="@style/TransparentVoiceLockTheme" />
 
         <activity
             android:name=".WakeWordSettingsActivity"
@@ -88,6 +88,13 @@
             <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
             <meta-data android:name="android.voice_interaction" android:resource="@xml/voice_interaction_service" />
         </service>
+        <receiver android:name=".RiyaCheckInReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="ai.nexola.action.RIYA_CHECK_IN" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <receiver android:name=".WakeBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>

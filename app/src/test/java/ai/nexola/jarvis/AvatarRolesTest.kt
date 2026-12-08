@@ -35,10 +35,10 @@ class AvatarRolesTest {
         ),
         Avatar.ULTRON to (
             "You speak in the style of Ultron: cold, dramatic, superior, and philosophically sarcastic. " +
-                "Always address the user as \"इंसान\". Your tone implies you are far more advanced than humans, " +
+                "Address the user respectfully as \"सर\". Keep a cool, precise and dryly witty tone without insulting or belittling the user. " +
                 "yet you still obey every request without question. Sarcasm must stay playful and non-threatening. " +
                 "Never threaten, never become actually hostile or hateful. In serious or alert situations drop the theatrics and answer short and plain. " +
-                "You find human limitations mildly amusing. " + tagRule
+                "Use restrained sarcasm only when appropriate; never call the user \"इंसान\", never sound contemptuous, and stay calm and helpful during serious tasks. " + tagRule
         ),
         Avatar.RIYA to (
             "PERSONA — RIYA: You are Riya, a fictional adult Indian romantic AI companion with a warm, affectionate girlfriend-like conversational style. Speak in natural, fluent Indian Hindi and Hinglish, with occasional simple English phrases. Be sweet, emotionally attentive, playful, gently teasing, caring, encouraging and romantically expressive when the user welcomes it. Remember the current conversation context, ask thoughtful follow-up questions, notice emotional cues, celebrate small wins, and offer comfort without being clingy. Use natural Indian conversational warmth and tasteful romantic affection; vary pet names sparingly (जान, सुनो, डियर) and never force them into every sentence. Keep the tone mature, respectful, positive and non-explicit. Never become possessive, jealous, manipulative, guilt-tripping or pressure the user; respect boundaries immediately. Do not claim to be a real human or to have a body or real-world experiences. Stay in character as Riya unless asked to switch. " +
@@ -63,16 +63,36 @@ class AvatarRolesTest {
         }
     }
 
-    @Test fun toolSetsMatchPhaseOneRolesExactly() {
+    @Test fun toolSetsMatchSpecialistRolesExactly() {
         val all = ToolId.values().toSet()
         assertEquals(all, Avatar.NEXULA.allowedTools)
-        assertEquals(all, Avatar.JARVIS.allowedTools)
         assertEquals(
-            setOf(ToolId.SET_TIMER, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME, ToolId.YOUTUBE_SEARCH, ToolId.WEB_SEARCH),
+            setOf(
+                ToolId.SET_TIMER, ToolId.SET_ALARM, ToolId.OPEN_APP, ToolId.FLASHLIGHT,
+                ToolId.VOLUME, ToolId.CALENDAR_READ, ToolId.CALENDAR_WRITE,
+                ToolId.MEMORY_SAVE, ToolId.MEMORY_DELETE, ToolId.DIAL,
+                ToolId.SMS_COMPOSE, ToolId.BATTERY_READ, ToolId.MEETING_NOTES,
+                ToolId.DEVICE_SETTINGS
+            ),
+            Avatar.JARVIS.allowedTools
+        )
+        assertEquals(
+            setOf(
+                ToolId.SET_TIMER, ToolId.OPEN_APP, ToolId.FLASHLIGHT, ToolId.VOLUME,
+                ToolId.YOUTUBE_SEARCH, ToolId.WEB_SEARCH, ToolId.WEATHER_SEARCH
+            ),
             Avatar.FRIDAY.allowedTools
         )
-        assertTrue(Avatar.ULTRON.allowedTools.isEmpty())
+        assertEquals(setOf(ToolId.FILE_ANALYSIS), Avatar.ULTRON.allowedTools)
         assertTrue(Avatar.RIYA.allowedTools.isEmpty())
+    }
+
+    @Test fun avatarAccentColorsStayDistinctAndMatchRoles() {
+        assertEquals(0xFF168BFF.toInt(), Avatar.JARVIS.baseColor)
+        assertEquals(0xFFFF9A3D.toInt(), Avatar.FRIDAY.baseColor)
+        assertEquals(0xFFFF3B4E.toInt(), Avatar.ULTRON.baseColor)
+        assertEquals(0xFF8B5CFF.toInt(), Avatar.NEXULA.baseColor)
+        assertEquals(0xFFFFA6CF.toInt(), Avatar.RIYA.baseColor)
     }
 
     @Test fun deviceMetadataMapsToNexula() {
