@@ -19,7 +19,6 @@ Required secret:
 
 Optional Worker variables:
 - `NVIDIA_VISION_MODEL` (default: `nvidia/nemotron-3.5-super-vl-120b-a12b`)
-- `NVIDIA_IMAGE_MODEL` (reported model label; default: `black-forest-labs/flux.2-klein-4b`)
 - `NVIDIA_IMAGE_ENDPOINT` (defaults to the official NVIDIA API Catalog endpoint; custom values are restricted to `https://ai.api.nvidia.com/`)
 
 Existing `GEMINI_API_KEY` is retained as the Vision backup.
