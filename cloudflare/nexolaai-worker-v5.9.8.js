@@ -6,7 +6,7 @@
 // Routes: GET /, GET /status, POST /chat, /tts, /tts-human, /stt, /vision, /document,
 //         GET /voice-studio and POST /voice-state|design|test|save (admin token only)
 
-const VERSION = "5.9.8";
+const VERSION = "5.9.9";
 const MAX_MSG_CHARS = 6000;
 const MAX_HISTORY = 20;
 const MAX_TTS_CHARS = 800;
