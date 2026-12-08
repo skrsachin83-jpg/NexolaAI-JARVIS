@@ -130,15 +130,26 @@ class AvatarRolesTest {
         assertEquals(Avatar.NEXULA.allowedTools, Avatar.DEVICE.allowedTools)
     }
 
-    @Test fun originalPersonalityAndTagRuleRemainAnExactPrefix() {
-        originalPrompts.forEach { (avatar, original) ->
+    @Test fun everyPromptRetainsRoleRulesAndUltronIsDarkButPolite() {
+        val roles = mapOf(
+            Avatar.JARVIS to "निजी सचिव",
+            Avatar.NEXULA to "मुख्य दिमाग",
+            Avatar.FRIDAY to "तेज़ मददगार",
+            Avatar.ULTRON to "गहरा सोचने वाला",
+            Avatar.RIYA to "साथी"
+        )
+        roles.forEach { (avatar, role) ->
             val prompt = avatar.personalityPrompt
-            assertTrue("${avatar.name} original prompt changed", prompt.startsWith(original))
             assertTrue("${avatar.name} TAG_RULE missing", prompt.contains("Start EVERY reply with exactly one mood tag"))
-            assertTrue("${avatar.name} role paragraph missing", prompt.substring(original.length).startsWith(roleParagraphs.getValue(avatar)))
+            assertTrue("${avatar.name} role title missing", prompt.contains(role))
             assertTrue("${avatar.name} RESPONSE_RULES missing", prompt.endsWith("never switch automatically."))
-            assertTrue("${avatar.name} ROLE paragraph too long", roleParagraphs.getValue(avatar).trim().split(Regex("\\s+")).size <= 70)
+            assertTrue("${avatar.name} address missing", prompt.contains(avatar.address))
             assertFalse("${avatar.name} prompt has trailing content", prompt.endsWith(" "))
         }
+        val ultron = Avatar.ULTRON.personalityPrompt
+        assertTrue(ultron.contains("cold, dramatic, superior, and philosophically sarcastic"))
+        assertTrue(ultron.contains("Address the user respectfully as \\"सर\\""))
+        assertTrue(ultron.contains("never threatening or hostile"))
+        assertFalse(ultron.contains("without question"))
     }
-}
+}}
