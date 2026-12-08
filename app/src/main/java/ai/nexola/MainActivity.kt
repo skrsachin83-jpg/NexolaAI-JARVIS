@@ -235,11 +235,11 @@ class MainActivity : Activity() {
 
         val savedHistory = smartCore.getHistory()
         if (savedHistory.isEmpty()) {
-            chatView?.addMessage("Nexula", "Welcome Sir, Nexula is online.", false)
+            chatView?.addMessage(selectedAvatar().displayName, if (selectedAvatar() == ai.nexola.jarvis.Avatar.NEXULA) "Welcome Sir, Nexula is online." else selectedAvatar().bootLine, false)
         } else {
             savedHistory.forEach { (role, content) ->
                 val isUser = role == "user"
-                chatView?.addMessage(if (isUser) "You" else "Nexula", content, isUser)
+                chatView?.addMessage(if (isUser) "You" else selectedAvatar().displayName, content, isUser)
             }
         }
 
@@ -728,7 +728,7 @@ class MainActivity : Activity() {
         sttErrorStreak = 0
 
         chatView?.addMessage("You", message, true)
-        voiceView?.addTranscript("Sir", message, true)
+        voiceView?.addTranscript(selectedAvatar().address, message, true)
 
         if (allowLocalCommands) {
             val startMeetingNotes = Regex(
@@ -1034,7 +1034,8 @@ class MainActivity : Activity() {
 
         val messages = smartCore.buildMessages(
             getPersonalityInstruction(),
-            message
+            message,
+            selectedAvatar().address
         )
 
         val payload = JSONObject()
@@ -2257,7 +2258,7 @@ speechRecognizerActive = false
             "अभी कोई saved conversation नहीं है।"
         } else {
             history.takeLast(30).joinToString("\n\n") { (role, content) ->
-                (if (role == "user") "Sir" else "Nexula") + ": " + content
+                (if (role == "user") selectedAvatar().address else selectedAvatar().displayName) + ": " + content
             }
         }
         AlertDialog.Builder(this)
@@ -2541,7 +2542,7 @@ speechRecognizerActive = false
                     if (bytes.size > 1_000_000) throw IllegalStateException("Text file 1 MB से बड़ी है। छोटी file चुनें।")
                     val content = String(bytes, Charsets.UTF_8).take(60000)
                     runOnUiThread {
-                        sendMessage("Sir, इस document का विश्लेषण करें: $name\n\nDOCUMENT CONTENT:\n$content", allowLocalCommands = false)
+                        sendMessage("${selectedAvatar().address}, इस document का विश्लेषण करें: $name\n\nDOCUMENT CONTENT:\n$content", allowLocalCommands = false)
                     }
                 } else if (mime == "application/pdf" || extension == "pdf") {
                     if (bytes.size > 5_000_000) throw IllegalStateException("PDF 5 MB से बड़ी है। छोटी PDF चुनें।")
@@ -2605,7 +2606,7 @@ speechRecognizerActive = false
             chatView?.showThinking(false)
             chatView?.setInputEnabled(true)
             homeView?.setHudState(JarvisHUD.State.IDLE)
-            chatView?.addMessage("Nexula", answer, false)
+            chatView?.addMessage(selectedAvatar().displayName, answer, false)
             smartCore.saveTurn("Analyze attached PDF: $fileName", answer)
             speakText(answer)
         }
@@ -2637,7 +2638,7 @@ speechRecognizerActive = false
 
     private fun analyzeImage(imageUri: Uri, question: String) {
         visionView?.setAnalysisEnabled(false)
-        visionView?.setAnalysisResult("Sir, image को सुरक्षित रूप से तैयार करके AI Vision को भेज रहा हूँ...")
+        visionView?.setAnalysisResult("${selectedAvatar().address}, image को सुरक्षित रूप से तैयार करके AI Vision को भेज रहा हूँ...")
         thread {
             val answer = try {
                 val source = contentResolver.openInputStream(imageUri)?.use { it.readBytes() }
