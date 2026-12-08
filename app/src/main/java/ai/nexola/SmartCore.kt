@@ -97,7 +97,7 @@ class SmartCore(context: Context) {
             val saved = key(fact)
             saved == wanted || saved.contains(wanted) || wanted.contains(saved)
         }
-        if (matches.isEmpty()) return "Sir, local memory में “$target” से मिलती कोई saved बात नहीं मिली।"
+        if (matches.isEmpty()) return "$address, local memory में “$target” से मिलती कोई saved बात नहीं मिली।"
         if (matches.size > 1) {
             return "$address, एक से अधिक बातें मिल रही हैं। कृपया इनमें से किसे भूलना है, साफ बताइए:\n" +
                 matches.mapIndexed { index, item -> "${index + 1}. ${item.second}" }.joinToString("\n")
@@ -184,13 +184,13 @@ class SmartCore(context: Context) {
 
         return when {
             asksTime && asksDate ->
-                "Sir, अभी $time हैं और आज $date है।"
+                "$address, अभी $time हैं और आज $date है।"
 
             asksTime ->
-                "Sir, अभी $time हो रहे हैं।"
+                "$address, अभी $time हो रहे हैं।"
 
             else ->
-                "Sir, आज $date है।"
+                "$address, आज $date है।"
         }
     }
 
