@@ -21,10 +21,10 @@ object VoiceIntentRouter {
     private val ci = RegexOption.IGNORE_CASE
 
     private val silenceWords = Regex(
-        "(चुप हो जाओ|चुप हो जाए|चुप रहो|चुप|खामोश|शांत हो जाओ|बोलना बंद करो|बोलना बंद|बोलना रोक दो|stop|cancel|बंद|be quiet|mute|quiet)", ci
+        "(रुक जा|रुक जाओ|रुकिए|रुक|रुको|बंद हो जा|बंद हो जाओ|चले जाओ|हट जाओ|गायब हो जाओ|यहाँ से जाओ|चुप हो जाओ|चुप हो जाए|चुप रहो|चुप|खामोश|शांत हो जाओ|बोलना बंद करो|बोलना बंद|बोलना रोक दो|stop(\\s+(now|talking|speaking))?|cancel|बंद|go away|disappear|dismiss|be quiet|mute|quiet)", ci
     )
     private val endSessionWords = Regex(
-        "(बातचीत बंद करो|बातचीत बंद|बात बंद करो|लाइव वॉइस बंद करो|लाइव वॉइस बंद|live voice बंद|voice बंद करो|बंद हो जाओ|बंद हो जाए|रुक जाओ|रुको|stop listening|stop voice|end session|end conversation|turn off live voice)", ci
+        "(बातचीत बंद करो|बातचीत बंद|बात बंद करो|लाइव वॉइस बंद करो|लाइव वॉइस बंद|live voice बंद|voice बंद करो|बंद हो जा|बंद हो जाओ|बंद हो जाए|रुक जा|रुक जाओ|रुक जाओ अब|चले जाओ|हट जाओ|गायब हो जाओ|stop listening|stop voice|stop now|go away|disappear|end session|end conversation|turn off live voice)", ci
     )
     private val dismissWords = Regex(
         "^(बस|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|thats all|nothing|कुछ नहीं)$", ci
@@ -151,6 +151,11 @@ object VoiceIntentRouter {
         if (t.isEmpty()) return VoiceIntent.Chat(raw.trim())
 
         val words = t.split(Regex("\\s+")).size
+        // Stop/dismiss commands always win, even when an utterance also contains an avatar name.
+        if (endSessionWords.containsMatchIn(t)) return VoiceIntent.EndSession
+        if (silenceWords.containsMatchIn(t)) return VoiceIntent.Silence
+        if (words <= 4 && dismissWords.containsMatchIn(t)) return VoiceIntent.Dismiss
+
         // Longest aliases first, then the exact spoken name / natural activation phrase.
         val matches = Avatar.values().mapNotNull { avatar ->
             val aliases = avatar.triggers + observedAliases[avatar].orEmpty() + learned[avatar].orEmpty()
@@ -185,9 +190,6 @@ object VoiceIntentRouter {
             return VoiceIntent.SwitchAvatar(selected)
         }
 
-        if (endSessionWords.containsMatchIn(t)) return VoiceIntent.EndSession
-        if (silenceWords.containsMatchIn(t)) return VoiceIntent.Silence
-        if (words <= 4 && dismissWords.containsMatchIn(t)) return VoiceIntent.Dismiss
         if (system.containsMatchIn(t)) return VoiceIntent.SystemCheck
         if (weather.containsMatchIn(t)) return VoiceIntent.Weather
         if (news.containsMatchIn(t)) return VoiceIntent.News
