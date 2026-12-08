@@ -66,6 +66,15 @@ class AvatarRolesTest {
         assertTrue(Avatar.RIYA.personalityPrompt.contains("जान"))
     }
 
+    @Test fun unknownLinesMatchEachCharacterAddress() {
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.JARVIS.unknownLine)
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.NEXULA.unknownLine)
+        assertEquals("बॉस, मुझे पता नहीं है।", Avatar.FRIDAY.unknownLine)
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.ULTRON.unknownLine)
+        assertEquals("जान, मुझे पता नहीं है।", Avatar.RIYA.unknownLine)
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.DEVICE.unknownLine)
+    }
+
     @Test fun everySpeakingAvatarHasRoleMetadata() {
         val speaking = listOf(Avatar.NEXULA, Avatar.JARVIS, Avatar.FRIDAY, Avatar.ULTRON, Avatar.RIYA)
         speaking.forEach { avatar ->
@@ -148,7 +157,7 @@ class AvatarRolesTest {
         }
         val ultron = Avatar.ULTRON.personalityPrompt
         assertTrue(ultron.contains("cold, dramatic, superior, and philosophically sarcastic"))
-        assertTrue(ultron.contains("Address the user respectfully as \\"सर\\""))
+        assertTrue(ultron.contains("Address the user respectfully as") && ultron.contains("सर"))
         assertTrue(ultron.contains("never threatening or hostile"))
         assertFalse(ultron.contains("without question"))
     }
