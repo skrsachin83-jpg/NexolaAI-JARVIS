@@ -55,7 +55,10 @@ export async function handleFridayBusinessRequest(request,env,authorizeUser,cors
         return reject("Stock update needs a product id/SKU and non-negative stock or integer delta.");
       }
     } else if(route==="order_status"){
-      if(!validId(input.id)||!["new","confirmed","shipped","delivered","cancelled"].includes(input.order_status))return reject("Invalid order status update.");
+      const nextStatus = typeof input.status === "string" ? input.status : input.order_status;
+      if(!validId(input.id)||!["new","confirmed","shipped","delivered","cancelled"].includes(nextStatus))return reject("Invalid order status update.");
+      input.status = nextStatus;
+      delete input.order_status;
     } else if(route==="product"){
       if(typeof input.name!=="string"||!input.name.trim()||!Number.isFinite(Number(input.price))||Number(input.price)<=0)return reject("Product name and a valid positive price are required.");
     }
