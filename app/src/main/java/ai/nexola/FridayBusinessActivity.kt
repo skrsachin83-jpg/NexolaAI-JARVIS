@@ -112,7 +112,7 @@ class FridayBusinessActivity : Activity() {
         val listing = actionButton("AI SEO Listing बनाएँ / Product सेव करें")
         listing.setOnClickListener { showProductEditor() }
         page.addView(listing)
-        val stockAction = actionButton("Product Stock बदलें")
+        val stockAction = actionButton("Product Stock बदलें • 0 = Sold Out")
         stockAction.setOnClickListener { showStockEditor() }
         page.addView(stockAction)
         val orderAction = actionButton("Order Status बदलें")
@@ -407,7 +407,7 @@ class FridayBusinessActivity : Activity() {
     }
 
     private fun showStockEditor() {
-        showTwoFieldDialog("Stock Update", "Product ID या SKU", "New Stock Quantity") { key, value ->
+        showTwoFieldDialog("Stock Update", "Product ID या SKU", "New Stock Quantity (0 = Sold Out)") { key, value ->
             val quantity = value.toIntOrNull()
             if (quantity == null || quantity < 0) {
                 Toast.makeText(this, "Stock 0 या उससे अधिक होना चाहिए।", Toast.LENGTH_SHORT).show()
