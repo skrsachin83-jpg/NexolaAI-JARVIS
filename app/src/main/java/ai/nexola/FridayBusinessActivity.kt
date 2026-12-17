@@ -14,6 +14,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.text.InputType
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 import java.util.Locale
 
 /**
@@ -26,6 +31,10 @@ class FridayBusinessActivity : Activity() {
 
     private lateinit var commandInput: EditText
     private lateinit var status: TextView
+    private lateinit var ownerTokenInput: EditText
+    private lateinit var resultView: TextView
+    private lateinit var sessionStore: FridayBusinessSessionStore
+    private val io = Executors.newSingleThreadExecutor()
     private var pendingCommand = ""
 
     private val cyan = Color.rgb(217, 181, 110)
@@ -37,7 +46,9 @@ class FridayBusinessActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = "Friday Business Manager"
+        sessionStore = FridayBusinessSessionStore(this)
         buildUi()
+        if (sessionStore.read() != null) status.text = "SESSION SAVED SECURELY • Reconnect is available for this device."
     }
 
     private fun buildUi() {
@@ -68,11 +79,44 @@ class FridayBusinessActivity : Activity() {
         }
         statusPanel.addView(label("STORE CONNECTION", 10f, cyan, true))
         status = label(
-            "PREVIEW MODE • Secure bridge module exists, but live Worker route is not connected.",
+            "NOT CONNECTED • Secure owner login and Worker routes are prepared in source, but not deployed.",
             12f, primary
         ).apply { setPadding(0, dp(6), 0, 0) }
         statusPanel.addView(status)
         page.addView(statusPanel, match().apply { topMargin = dp(18) })
+
+        page.addView(section("SECURE STORE LOGIN"))
+        ownerTokenInput = EditText(this).apply {
+            hint = "Dedicated Business Owner Token (32+ characters)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            textSize = 13f
+            setTextColor(primary)
+            setHintTextColor(muted)
+            setSingleLine(true)
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            background = rounded(panel)
+        }
+        page.addView(ownerTokenInput, match())
+        val connect = actionButton("SECURELY CONNECT SANDAR")
+        connect.setOnClickListener { connectStore() }
+        page.addView(connect)
+        val loadProducts = actionButton("वेबसाइट से Products पढ़ें")
+        loadProducts.setOnClickListener { loadStoreData("/business/v1/products?page=1&per=10", "Products") }
+        page.addView(loadProducts)
+        val loadOrders = actionButton("वेबसाइट से Orders पढ़ें")
+        loadOrders.setOnClickListener { loadStoreData("/business/v1/orders?page=1&per=10", "Orders") }
+        page.addView(loadOrders)
+        val disconnect = actionButton("Business Session हटाएँ")
+        disconnect.setOnClickListener {
+            sessionStore.clear()
+            status.text = "DISCONNECTED • इस डिवाइस का encrypted session हटाया गया।"
+            resultView.text = ""
+        }
+        page.addView(disconnect)
+        resultView = label("Live store results यहाँ दिखेंगे।", 11f, muted).apply {
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        page.addView(resultView)
 
         page.addView(section("QUICK BUSINESS COMMANDS"))
         val quickCommands = listOf(
@@ -137,6 +181,102 @@ class FridayBusinessActivity : Activity() {
         page.addView(back)
     }
 
+    private fun connectStore() {
+        val ownerToken = ownerTokenInput.text.toString()
+        if (ownerToken.length < 32) {
+            Toast.makeText(this, "Owner Token कम-से-कम 32 characters का होना चाहिए।", Toast.LENGTH_LONG).show()
+            return
+        }
+        status.text = "CONNECTING • Owner authentication जाँची जा रही है..."
+        io.execute {
+            try {
+                val (code, response) = requestWorker(
+                    "/business/auth",
+                    "POST",
+                    JSONObject().put("ownerToken", ownerToken),
+                    null
+                )
+                val token = response.optString("sessionToken")
+                runOnUiThread {
+                    if (code in 200..299 && token.isNotBlank()) {
+                        sessionStore.save(token)
+                        ownerTokenInput.text.clear()
+                        status.text = "OWNER SESSION ACTIVE • 20-minute secure session इस डिवाइस में encrypted है।"
+                        resultView.text = "SANDAR connection authenticated. अब Products या Orders पढ़ें।"
+                    } else {
+                        status.text = "CONNECTION FAILED • " + response.optString("error", "HTTP $code")
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread { status.text = "CONNECTION FAILED • " + (error.message ?: "Network error") }
+            }
+        }
+    }
+
+    private fun loadStoreData(path: String, label: String) {
+        val token = sessionStore.read()
+        if (token.isNullOrBlank()) {
+            Toast.makeText(this, "पहले Secure Store Login करें।", Toast.LENGTH_SHORT).show()
+            return
+        }
+        status.text = "$label पढ़े जा रहे हैं..."
+        io.execute {
+            try {
+                val (code, response) = requestWorker(path, "GET", null, token)
+                runOnUiThread {
+                    if (code in 200..299) {
+                        status.text = "$label • API response received."
+                        resultView.text = response.toString(2).take(5000)
+                    } else {
+                        if (code == 401 || code == 403) sessionStore.clear()
+                        status.text = "$label पढ़ना असफल • " + response.optString("error", "HTTP $code")
+                        resultView.text = ""
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread { status.text = "$label पढ़ना असफल • " + (error.message ?: "Network error") }
+            }
+        }
+    }
+
+    private fun requestWorker(
+        path: String,
+        method: String,
+        body: JSONObject?,
+        bearer: String?
+    ): Pair<Int, JSONObject> {
+        val connection = URL("$WORKER_BASE$path").openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = 12000
+            connection.readTimeout = 20000
+            connection.setRequestProperty("Origin", WORKER_ORIGIN)
+            connection.setRequestProperty("Accept", "application/json")
+            if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = try {
+                JSONObject(raw)
+            } catch (_: Exception) {
+                JSONObject().put("error", raw.take(500).ifBlank { "Empty server response" })
+            }
+            return code to response
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    override fun onDestroy() {
+        io.shutdownNow()
+        super.onDestroy()
+    }
+
     private fun startVoiceInput() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -172,7 +312,7 @@ class FridayBusinessActivity : Activity() {
             append("User request type: ").append(kind.ifBlank { "GENERAL" }).append(". ")
             append("User's exact request: ").append(command).append("\n")
             append("Important system limits: The app currently has only a preview UI. ")
-            append("The secure bridge module exists in the repository, but the live Worker route and owner-auth adapter are not connected. ")
+            append("The authenticated business Worker route is prepared in source but is not deployed/configured yet. ")
             append("Do not call or pretend to call the store API. Do not claim products, stock, orders, prices, or sales were changed or fetched. ")
             append("Do not invent product facts, prices, SKU, stock, order data, or analytics. ")
             append("Help clarify the request and prepare a proposed action/draft only. ")
@@ -228,6 +368,8 @@ class FridayBusinessActivity : Activity() {
 
     companion object {
         private const val REQUEST_VOICE = 810
+        private const val WORKER_BASE = "https://nexolaai.skrsachin83.workers.dev"
+        private const val WORKER_ORIGIN = "https://nexolaai.web1337.net"
         const val EXTRA_FRIDAY_PROMPT = "ai.nexola.extra.FRIDAY_PROMPT"
     }
 }
