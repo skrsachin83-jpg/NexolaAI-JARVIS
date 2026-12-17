@@ -143,6 +143,12 @@ class MainActivity : Activity() {
             showScreen("CHAT")
             chatView?.setDraftMessage(datingPrompt)
         }
+        val fridayPrompt = intent?.getStringExtra(FridayBusinessActivity.EXTRA_FRIDAY_PROMPT)
+        if (!fridayPrompt.isNullOrBlank()) {
+            intent?.removeExtra(FridayBusinessActivity.EXTRA_FRIDAY_PROMPT)
+            showScreen("CHAT")
+            chatView?.setDraftMessage(fridayPrompt)
+        }
     }
 
     // MAIN NAVIGATION
@@ -163,6 +169,7 @@ class MainActivity : Activity() {
                         "VISION" -> showScreen("VISION")
                         "PHONE" -> showScreen("TOOLS")
                         "JARVIS_DATING" -> startActivity(Intent(this@MainActivity, DatingAssistantActivity::class.java))
+                        "FRIDAY_BUSINESS" -> startActivity(Intent(this@MainActivity, FridayBusinessActivity::class.java))
                     }
                 }
 
