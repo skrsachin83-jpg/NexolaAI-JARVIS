@@ -30,7 +30,7 @@ class DatingAssistantActivity : Activity() {
     private lateinit var status: TextView
 
     private val cyan = Color.rgb(76, 210, 245)
-    private val background = Color.rgb(7, 14, 28)
+    private val backgroundColor = Color.rgb(7, 14, 28)
     private val panel = Color.rgb(18, 29, 48)
     private val primary = Color.rgb(242, 246, 252)
     private val muted = Color.rgb(157, 174, 195)
@@ -45,10 +45,10 @@ class DatingAssistantActivity : Activity() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(20))
-            setBackgroundColor(background)
+            setBackgroundColor(backgroundColor)
         }
         val scroll = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
             addView(page)
         }
         setContentView(scroll)
@@ -128,7 +128,7 @@ class DatingAssistantActivity : Activity() {
             val chip = TextView(this).apply {
                 text = item
                 textSize = 11f
-                setTextColor(if (item == selected) background else primary)
+                setTextColor(if (item == selected) backgroundColor else primary)
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = rounded(if (item == selected) cyan else panel)
                 setOnClickListener {
@@ -137,7 +137,7 @@ class DatingAssistantActivity : Activity() {
                         for (index in 0 until group.childCount) {
                             val child = group.getChildAt(index) as? TextView ?: continue
                             val active = child.text.toString() == item
-                            child.setTextColor(if (active) background else primary)
+                            child.setTextColor(if (active) backgroundColor else primary)
                             child.background = rounded(if (active) cyan else panel)
                         }
                     }
@@ -196,7 +196,7 @@ class DatingAssistantActivity : Activity() {
         this.text = text
         textSize = 11f
         isAllCaps = false
-        setTextColor(background)
+        setTextColor(backgroundColor)
         typeface = Typeface.DEFAULT_BOLD
         this.background = rounded(cyan)
         setPadding(dp(8), dp(5), dp(8), dp(5))
