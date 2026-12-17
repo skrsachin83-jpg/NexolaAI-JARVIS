@@ -134,6 +134,17 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val datingPrompt = intent?.getStringExtra(DatingAssistantActivity.EXTRA_DATING_PROMPT)
+        if (!datingPrompt.isNullOrBlank()) {
+            intent?.removeExtra(DatingAssistantActivity.EXTRA_DATING_PROMPT)
+            showScreen("CHAT")
+            chatView?.setDraftMessage(datingPrompt)
+        }
+    }
+
     // MAIN NAVIGATION
 
     private fun buildInterface() {
@@ -151,6 +162,7 @@ class MainActivity : Activity() {
                         "VOICE" -> showScreen("VOICE")
                         "VISION" -> showScreen("VISION")
                         "PHONE" -> showScreen("TOOLS")
+                        "JARVIS_DATING" -> startActivity(Intent(this@MainActivity, DatingAssistantActivity::class.java))
                     }
                 }
 
