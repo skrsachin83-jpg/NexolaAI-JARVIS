@@ -184,10 +184,10 @@ class FridayBusinessActivity : Activity() {
 
         page.addView(section("CURRENT LIMITS"))
         page.addView(label(
-            "• AI listing copy और SEO draft बनाता है; Price, SKU, Stock, Size और Color आपको verify करने होंगे।\\n" +
-                "• Product, Stock और Order changes केवल Preview और आपकी final confirmation के बाद भेजे जाते हैं।\\n" +
-                "• Product हटाना अभी reversible soft-delete/hide है; permanent deletion उपलब्ध नहीं।\\n" +
-                "• Voice input अभी speech-to-text है; बोले गए commands का direct auto-execution अगला चरण है।\\n" +
+            "• AI listing copy और SEO draft बनाता है; Price, SKU, Stock, Size और Color आपको verify करने होंगे।\n" +
+                "• Product, Stock और Order changes केवल Preview और आपकी final confirmation के बाद भेजे जाते हैं।\n" +
+                "• Product हटाना अभी reversible soft-delete/hide है; permanent deletion उपलब्ध नहीं।\n" +
+                "• Voice input अभी speech-to-text है; बोले गए commands का direct auto-execution अगला चरण है।\n" +
                 "• Phone gallery photo upload, sales analytics और customer CRUD के लिए website API विस्तार बाकी है।",
             11f, muted
         ).apply { setPadding(0, 0, 0, dp(10)) })
@@ -603,9 +603,7 @@ class FridayBusinessActivity : Activity() {
             append("Friday Business Manager for SANDAR COLLECTION. ")
             append("User request type: ").append(kind.ifBlank { "GENERAL" }).append(". ")
             append("User's exact request: ").append(command).append("\n")
-            append("Important system limits: The app currently has only a preview UI. ")
-            append("The authenticated business Worker route is prepared in source but is not deployed/configured yet. ")
-            append("Do not call or pretend to call the store API. Do not claim products, stock, orders, prices, or sales were changed or fetched. ")
+            append("Important system limits: The Friday screen has explicit owner-confirmed write controls, but the Worker integration is not deployed/configured yet. ")\n            append("This chat hand-off cannot execute store API actions. ")\n            append("Do not call or pretend to call the store API. Do not claim products, stock, orders, prices, or sales were changed or fetched. ")
             append("Do not invent product facts, prices, SKU, stock, order data, or analytics. ")
             append("Help clarify the request and prepare a proposed action/draft only. ")
             append("For any future write, state the exact proposed change and require explicit confirmation. ")
