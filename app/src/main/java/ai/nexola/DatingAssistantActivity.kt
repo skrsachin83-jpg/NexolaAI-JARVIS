@@ -143,7 +143,7 @@ class DatingAssistantActivity : Activity() {
                     }
                 }
             }
-            scroll.addView(chip)
+            scroll.addChip(chip)
         }
         row.addView(scroll)
         return row
@@ -157,7 +157,7 @@ class DatingAssistantActivity : Activity() {
                 setPadding(0, dpStatic(context, 2), 0, dpStatic(context, 2))
             })
         }
-        fun addView(chip: View) {
+        fun addChip(chip: View) {
             (getChildAt(0) as LinearLayout).addView(chip, LinearLayout.LayoutParams(
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = dpStatic(context, 7) })
