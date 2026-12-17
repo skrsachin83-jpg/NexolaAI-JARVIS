@@ -285,12 +285,15 @@ class FridayBusinessActivity : Activity() {
         val name = addField("Product Name / Title *")
         val price = addField("Selling Price ₹ *", type = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val category = addField("Category")
+        val size = addField("Available Sizes (जैसे S, M, L, XL)")
+        val color = addField("Color")
+        val oldPrice = addField("MRP / Original Price ₹ (optional)", type = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val stock = addField("Stock Quantity", type = InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
         val short = addField("Short Description", 2)
         val description = addField("Full Product Description", 4)
         val seoTitle = addField("SEO Title")
         val seoDescription = addField("SEO Meta Description", 3)
-        val imageUrl = addField("Product Image URL (website upload API अभी उपलब्ध नहीं)")
+        val imageUrl = addField("Product Image URL(s) — हर URL अलग line में; phone photo upload अभी pending", 3)
         val generate = Button(this).apply {
             text = "AI से Product Copy + SEO तैयार करें"
             isAllCaps = false
@@ -331,6 +334,8 @@ class FridayBusinessActivity : Activity() {
                     .put("name", productName)
                     .put("price", amount)
                     .put("category", category.text.toString().trim())
+                    .put("size", size.text.toString().trim())
+                    .put("color", color.text.toString().trim())
                     .put("stock", quantity)
                     .put("short_description", short.text.toString().trim())
                     .put("description", description.text.toString().trim())
@@ -340,8 +345,10 @@ class FridayBusinessActivity : Activity() {
                 val productSku = sku.text.toString().trim()
                 if (productId.isNotBlank()) payload.put("id", productId.toIntOrNull() ?: -1)
                 if (productSku.isNotBlank()) payload.put("sku", productSku)
-                val photo = imageUrl.text.toString().trim()
-                if (photo.isNotBlank()) payload.put("images", JSONArray().put(photo))
+                val mrp = oldPrice.text.toString().toDoubleOrNull()
+                if (mrp != null && mrp > 0) payload.put("old_price", mrp)
+                val photos = imageUrl.text.toString().lineSequence().map { it.trim() }.filter { it.isNotBlank() }.take(5).toList()
+                if (photos.isNotEmpty()) payload.put("images", JSONArray(photos))
                 dialog.dismiss()
                 showWriteConfirmation(
                     "यह Product Listing वेबसाइट पर " + (if (productId.isBlank() && productSku.isBlank()) "बनाई" else "अपडेट") + " होगी।",
