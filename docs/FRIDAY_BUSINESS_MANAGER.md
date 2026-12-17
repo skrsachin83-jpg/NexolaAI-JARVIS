@@ -52,3 +52,12 @@ Examples:
 - Image upload/storage and AI image-to-listing generation.
 - Dashboard analytics and customer management (the website API does not currently expose these).
 - Runtime tests against the live store. No live API request or deployment was performed.
+
+
+## Android preview UI (PR: Friday Business UI)
+- Adds a Friday Business Manager entry on the Nexula home screen.
+- Includes quick prompts for products, orders, stock, listing drafts and sales availability.
+- Uses Android speech recognition to transcribe a spoken command, then lets the owner review it before handing it to Friday's Chat prompt.
+- This is a preview/draft workflow only. It does not make live store API calls or modify the website.
+- The prompt explicitly prevents claims of successful reads/writes while the Worker route/auth adapter is not connected.
+- Photo upload, image-to-listing generation, live product/order reads and confirmed write execution remain blocked on the server integration stage.

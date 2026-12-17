@@ -122,7 +122,8 @@ class JarvisHomeView(context: Context) : ScrollView(context) {
             Pair("LIVE VOICE", "VOICE"),
             Pair("VISION", "VISION"),
             Pair("PHONE CONTROL", "PHONE"),
-            Pair("DATING ASSISTANT", "JARVIS_DATING")
+            Pair("DATING ASSISTANT", "JARVIS_DATING"),
+            Pair("FRIDAY BUSINESS MANAGER", "FRIDAY_BUSINESS")
         )
 
         for (i in actions.indices step 2) {
