@@ -8,7 +8,7 @@
 ## What the current SANDAR website actually exposes
 The supplied website ZIP contains `/api.php` with these documented routes:
 - Read: `ping`, `products`, `product`, `categories`, `orders`, `order`.
-- Write: `stock`, `product`, `order_status`.
+- Write: `stock`, `product`, `products` (bulk), `order_status`, `delete` (soft-delete/hide).
 - API keys are created in Admin → API & Apps. The API expects `X-API-Key`.
 - Product API fields include name, price, category, stock, descriptions, SEO fields and image URLs.
 - The current API does not expose an image-upload endpoint, a sales-analytics endpoint, or customer CRUD. Do not pretend those operations are available.
@@ -48,18 +48,18 @@ Examples:
 
 ## Remaining work
 - Deploy the prepared Worker only after the required secrets are configured and the owner explicitly approves deployment.
-- Add the Android confirmed-write UI and structured voice-intent execution for stock, product and order-status actions.
-- Image upload/storage and AI image-to-listing generation (the website API has no image-upload route).
+- Implement structured voice-intent execution that can safely resolve live product/order records, propose changes, and invoke the existing confirmed-write controls.
+- Phone gallery image upload/storage and AI image-to-listing recognition (the website API has no image-upload route; only remote image URLs are currently accepted).
 - Dashboard analytics and customer management (the website API does not currently expose these).
 - Runtime tests against the live store. No live API request or deployment was performed.
 
 
 ## Android Friday Business screen
 - Adds a Friday Business Manager entry on the Nexula home screen, quick business prompts and Hindi speech-to-text.
-- Adds a dedicated owner-token login field and Products/Orders read controls.
+- Adds a dedicated owner-token login field, Products/Orders read controls, an AI-assisted SEO listing editor, and confirmed stock/order/delete controls.
 - Stores only the 20-minute session token encrypted with Android Keystore AES-GCM; the owner token is not persisted.
 - Live reads will work only after the prepared Worker source is deployed and all required secrets are configured.
-- Product listing, stock, order-status and safe soft-delete controls are exposed; the bridge rejects every write without `confirmed: true`.
+- Product listing, stock, order-status and safe soft-delete controls are exposed; the bridge rejects every write without `confirmed: true`. Voice commands still require a separate structured-intent execution layer.
 
 
 ## Dedicated owner authentication (prepared; not deployed)
@@ -69,7 +69,7 @@ Examples:
 - Variable `SANDAR_API_BASE=https://sandar.wuaze.com/api.php`.
 - `POST /business/auth` with JSON `{ "ownerToken": "..." }` returns a signed 20-minute Bearer session.
 - `GET /business/v1/products`, `/orders`, `/categories`, and `/ping` require that session.
-- `POST /business/v1/stock`, `/product`, and `/order_status` require that session and `confirmed: true`.
+- `POST /business/v1/stock`, `/product`, `/products`, `/order_status`, and `/delete` require that session and `confirmed: true`.
 - Login attempts are throttled in D1. Sessions use HMAC-SHA256 and validate issuer, audience, issue time and expiry.
 - The app's locally generated `userId` is not proof of ownership. Business authorization does not rely on it. Voice Studio `ADMIN_TOKEN` remains separate.
 
