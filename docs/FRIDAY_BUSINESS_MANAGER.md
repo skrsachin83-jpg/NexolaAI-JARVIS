@@ -82,3 +82,15 @@ Examples:
 5. Preserve the existing `ALLOWED_ORIGINS`, `GEMINI_TTS_MODEL`, Workers AI and D1 bindings. `SANDAR_API_BASE` is already present in the prepared Wrangler config.
 6. Review the exact PR and explicitly approve deployment before the Worker is uploaded. Until then, the live Worker and website remain unchanged.
 7. After deployment, connect Friday from the Android screen, then test read-only Products and Orders first. Stock/product/order writes remain disabled in the app until the confirmation UI is implemented.
+
+
+## Confirmed listing and store actions (branch: feat/friday-seo-listing-confirmed-actions)
+- Adds an AI copy/SEO draft action through the existing Worker `/chat` endpoint. The prompt explicitly forbids inventing commercial/product facts. It drafts product title, short/full description, SEO title and SEO meta description as JSON.
+- The Android editor requires a real product name, positive price and non-negative stock. The owner reviews the draft and then confirms before the product API call.
+- Adds confirmed stock updates, order-status changes and product removal controls.
+- The SANDAR API contract is POST-based for writes. The bridge sends POST for `product`, `stock`, `order_status` and `delete`; order status is sent as `order_status` (not `status`).
+- Product removal is a safe soft-delete/hide operation (`hard=false`). Permanent database deletion is not exposed.
+- SEO values map to the website's `meta_title` and `meta_description` fields through its existing `seo_title` / `seo_description` aliases.
+- The website API can fetch and store remote image URLs, but it does not provide a phone-photo upload endpoint. The Android editor currently accepts an image URL only; direct gallery-photo upload and image-based product recognition remain pending a website upload/storage endpoint.
+- The AI draft stage does not set price, stock, SKU, size, color or material. The owner must provide/verify these before saving.
+- These changes are source-only. No Worker deployment, Cloudflare secret configuration, live SANDAR write, or device test is performed by this PR.
