@@ -489,7 +489,7 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
-                ).apply { bottomMargin = dp(74) }
+                ).apply { bottomMargin = NexulaTheme.dp(this@MainActivity, 74f) }
             )
         }
         bottomNavView?.let { nav ->
@@ -503,7 +503,7 @@ class MainActivity : Activity() {
                 nav,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
-                    dp(74),
+                    NexulaTheme.dp(this@MainActivity, 74f),
                     android.view.Gravity.BOTTOM
                 )
             )
