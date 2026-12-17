@@ -62,3 +62,12 @@ if (url.pathname === "/document") {
 ```
 
 The route reuses `GEMINI_API_KEY` and `ALLOWED_ORIGINS`; optional model override: `GEMINI_DOCUMENT_MODEL`. Keep the PDF limit at 5 MB in the Android client.
+
+
+## Friday Business Manager Worker integration
+- `worker.js` is synchronized from the currently deployed NexolaAI Worker source before adding the Friday route.
+- `friday-business-router.js` dispatches `POST /business/auth` and `/business/v1/*`.
+- `friday-business-auth.js` exchanges a dedicated owner token for a 20-minute HMAC-signed session, with D1-backed login throttling. It does not reuse Voice Studio `ADMIN_TOKEN`.
+- `friday-business-bridge.js` proxies only allowlisted SANDAR API routes. Every write requires `confirmed: true`.
+- Required Worker secrets: `BUSINESS_OWNER_TOKEN` (32+ chars), `BUSINESS_SESSION_SECRET` (32+ chars), and `SANDAR_API_KEY`. Required variable: `SANDAR_API_BASE=https://sandar.wuaze.com/api.php`.
+- Do not deploy until secrets are configured and deployment is explicitly approved. Existing D1 and Workers AI bindings, compatibility date and other API routes are preserved.

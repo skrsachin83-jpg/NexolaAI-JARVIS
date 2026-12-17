@@ -61,3 +61,15 @@ Examples:
 - This is a preview/draft workflow only. It does not make live store API calls or modify the website.
 - The prompt explicitly prevents claims of successful reads/writes while the Worker route/auth adapter is not connected.
 - Photo upload, image-to-listing generation, live product/order reads and confirmed write execution remain blocked on the server integration stage.
+
+
+## Dedicated owner authentication (prepared; not deployed)
+- Secret `BUSINESS_OWNER_TOKEN`: high-entropy owner credential, at least 32 characters. Do not reuse `ADMIN_TOKEN`.
+- Secret `BUSINESS_SESSION_SECRET`: independent random HMAC signing secret, at least 32 characters.
+- Secret `SANDAR_API_KEY`: SANDAR website API key; never place it in Android or source control.
+- Variable `SANDAR_API_BASE=https://sandar.wuaze.com/api.php`.
+- `POST /business/auth` with JSON `{ "ownerToken": "..." }` returns a signed 20-minute Bearer session.
+- `GET /business/v1/products`, `/orders`, `/categories`, and `/ping` require that session.
+- `POST /business/v1/stock`, `/product`, and `/order_status` require that session and `confirmed: true`.
+- Login attempts are throttled in D1. Sessions use HMAC-SHA256 and validate issuer, audience, issue time and expiry.
+- The app's locally generated `userId` is not proof of ownership. Business authorization does not rely on it. Voice Studio `ADMIN_TOKEN` remains separate.

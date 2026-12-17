@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nexolaai",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-23",
+  "vars": {
+    "ALLOWED_ORIGINS": "https://nexolaai.web1337.net",
+    "SANDAR_API_BASE": "https://sandar.wuaze.com/api.php"
+  },
+  "ai": { "binding": "AI" },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "nexolaai_db",
+    "database_id": "dd074027-9d92-460f-9a21-8477ddce4906"
+  }]
+}
