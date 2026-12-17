@@ -63,7 +63,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         buildReactor()
         buildActions()
         buildWakeWord()
-        buildNavigation()
+        // MainActivity owns the persistent five-tab navigation.
     }
 
     private fun buildHeader() {
