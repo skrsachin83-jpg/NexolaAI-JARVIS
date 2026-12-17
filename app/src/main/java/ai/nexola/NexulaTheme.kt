@@ -49,6 +49,9 @@ object NexulaTheme {
     const val OFFLINE = 0xFFFF5268.toInt()
     const val WARNING = 0xFFFFC45C.toInt()
 
+    const val GOLD = 0xFFD9B56E.toInt()
+    const val GOLD_MUTED = 0xFF9C7B45.toInt()
+
     const val HUD_BORDER = 0xFF287DA5.toInt()
     const val HUD_BORDER_ACTIVE = 0xFF00D9FF.toInt()
 

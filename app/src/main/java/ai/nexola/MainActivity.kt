@@ -83,6 +83,9 @@ class MainActivity : Activity() {
     private var visionView: JarvisVisionView? = null
     private var toolsView: JarvisToolsView? = null
     private var moreView: JarvisMoreView? = null
+    private var agentsView: JarvisAgentsView? = null
+    private var businessView: JarvisBusinessView? = null
+    private var bottomNavView: JarvisBottomNavigationView? = null
 
     private var temporaryAvatar: ai.nexola.jarvis.Avatar? = null
     private var avatarResetTask: Runnable? = null
@@ -425,6 +428,30 @@ class MainActivity : Activity() {
                 }
             }
         }
+
+        agentsView = JarvisAgentsView(this).apply {
+            listener = object : JarvisAgentsView.Listener {
+                override fun onAvatarSelected() {
+                    showAvatarSettings()
+                }
+            }
+        }
+
+        businessView = JarvisBusinessView(this).apply {
+            listener = object : JarvisBusinessView.Listener {
+                override fun onModuleSelected(module: String) {
+                    showToast("SANDAR $module admin API अगले चरण में जोड़ा जाएगा।")
+                }
+            }
+        }
+
+        bottomNavView = JarvisBottomNavigationView(this).apply {
+            listener = object : JarvisBottomNavigationView.Listener {
+                override fun onNavigate(destination: String) {
+                    showScreen(destination)
+                }
+            }
+        }
     }
 
     private var currentScreen: String = "HOME"
@@ -432,7 +459,8 @@ class MainActivity : Activity() {
 
     private fun showScreen(destination: String) {
         val next = when (destination.uppercase(Locale.ROOT)) {
-            "HOME", "CHAT", "VOICE", "VISION", "TOOLS", "MORE" -> destination.uppercase(Locale.ROOT)
+            "HOME", "CHAT", "AGENTS", "BUSINESS", "SETTINGS",
+            "VOICE", "VISION", "TOOLS", "MORE" -> destination.uppercase(Locale.ROOT)
             else -> "HOME"
         }
         if (next != currentScreen) {
@@ -446,10 +474,12 @@ class MainActivity : Activity() {
         val screen = when (destination) {
             "HOME" -> homeView
             "CHAT" -> chatView
+            "AGENTS" -> agentsView
+            "BUSINESS" -> businessView
+            "SETTINGS", "MORE" -> moreView
             "VOICE" -> voiceView
             "VISION" -> visionView
             "TOOLS" -> toolsView
-            "MORE" -> moreView
             else -> homeView
         }
         root.removeAllViews()
@@ -459,6 +489,22 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
+                ).apply { bottomMargin = NexulaTheme.dp(this@MainActivity, 74f) }
+            )
+        }
+        bottomNavView?.let { nav ->
+            nav.setSelectedDestination(
+                when (destination) {
+                    "HOME", "CHAT", "AGENTS", "BUSINESS" -> destination
+                    else -> "SETTINGS"
+                }
+            )
+            root.addView(
+                nav,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    NexulaTheme.dp(this@MainActivity, 74f),
+                    android.view.Gravity.BOTTOM
                 )
             )
         }
