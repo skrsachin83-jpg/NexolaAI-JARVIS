@@ -3,6 +3,7 @@ package ai.nexola
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -11,6 +12,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -20,6 +22,7 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
         fun onSendMessage(message: String)
         fun onMicrophoneRequested()
         fun onSpeakMessage(message: String)
+        fun onSaveGeneratedImage(base64: String)
     }
 
     var listener: Listener? = null
@@ -272,6 +275,57 @@ class JarvisChatView(context: Context) : LinearLayout(context) {
                 bottomMargin = dp(10)
             }
         )
+        messageScroll.post { messageScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    fun addGeneratedImage(sender: String, bitmap: Bitmap, base64: String, model: String) {
+        val card = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundedBackground(panel, 14)
+        }
+        val heading = TextView(context).apply {
+            text = "$sender • IMAGE READY"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(cyan)
+        }
+        val image = ImageView(context).apply {
+            setImageBitmap(bitmap)
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Generated image"
+            setBackgroundColor(Color.rgb(8, 14, 24))
+        }
+        val details = TextView(context).apply {
+            text = model
+            textSize = 10f
+            setTextColor(muted)
+            setPadding(0, dp(6), 0, 0)
+        }
+        val save = TextView(context).apply {
+            text = "SAVE TO GALLERY"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(cyan)
+            setPadding(dp(10), dp(10), dp(10), dp(4))
+            gravity = Gravity.END
+            setOnClickListener { listener?.onSaveGeneratedImage(base64) }
+        }
+        card.addView(heading)
+        card.addView(image, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
+        card.addView(details)
+        card.addView(save)
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.START
+            addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+        messageContainer.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(10)
+        })
         messageScroll.post { messageScroll.fullScroll(View.FOCUS_DOWN) }
     }
 

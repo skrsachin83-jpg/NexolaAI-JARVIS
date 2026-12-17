@@ -63,7 +63,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         buildReactor()
         buildActions()
         buildWakeWord()
-        buildNavigation()
+        // MainActivity owns the persistent five-tab navigation.
     }
 
     private fun buildHeader() {
@@ -126,7 +126,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
             LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
         ))
         root.addView(stage, LinearLayout.LayoutParams(
-            LayoutParams.MATCH_PARENT, dp(196)
+            LayoutParams.MATCH_PARENT, dp(260)
         ).apply { topMargin = dp(2) })
 
         avatarLabel = TextView(context).apply {

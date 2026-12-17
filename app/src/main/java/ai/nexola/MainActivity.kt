@@ -83,6 +83,9 @@ class MainActivity : Activity() {
     private var visionView: JarvisVisionView? = null
     private var toolsView: JarvisToolsView? = null
     private var moreView: JarvisMoreView? = null
+    private var agentsView: JarvisAgentsView? = null
+    private var businessView: JarvisBusinessView? = null
+    private var bottomNavView: JarvisBottomNavigationView? = null
 
     private var temporaryAvatar: ai.nexola.jarvis.Avatar? = null
     private var avatarResetTask: Runnable? = null
@@ -346,6 +349,10 @@ class MainActivity : Activity() {
                 override fun onSpeakMessage(message: String) {
                     speakText(message)
                 }
+
+                override fun onSaveGeneratedImage(base64: String) {
+                    saveCreativeImage(base64)
+                }
             }
         }
 
@@ -421,6 +428,30 @@ class MainActivity : Activity() {
                 }
             }
         }
+
+        agentsView = JarvisAgentsView(this).apply {
+            listener = object : JarvisAgentsView.Listener {
+                override fun onAvatarSelected() {
+                    showAvatarSettings()
+                }
+            }
+        }
+
+        businessView = JarvisBusinessView(this).apply {
+            listener = object : JarvisBusinessView.Listener {
+                override fun onModuleSelected(module: String) {
+                    showToast("SANDAR $module admin API अगले चरण में जोड़ा जाएगा।")
+                }
+            }
+        }
+
+        bottomNavView = JarvisBottomNavigationView(this).apply {
+            listener = object : JarvisBottomNavigationView.Listener {
+                override fun onNavigate(destination: String) {
+                    showScreen(destination)
+                }
+            }
+        }
     }
 
     private var currentScreen: String = "HOME"
@@ -428,7 +459,8 @@ class MainActivity : Activity() {
 
     private fun showScreen(destination: String) {
         val next = when (destination.uppercase(Locale.ROOT)) {
-            "HOME", "CHAT", "VOICE", "VISION", "TOOLS", "MORE" -> destination.uppercase(Locale.ROOT)
+            "HOME", "CHAT", "AGENTS", "BUSINESS", "SETTINGS",
+            "VOICE", "VISION", "TOOLS", "MORE" -> destination.uppercase(Locale.ROOT)
             else -> "HOME"
         }
         if (next != currentScreen) {
@@ -442,10 +474,12 @@ class MainActivity : Activity() {
         val screen = when (destination) {
             "HOME" -> homeView
             "CHAT" -> chatView
+            "AGENTS" -> agentsView
+            "BUSINESS" -> businessView
+            "SETTINGS", "MORE" -> moreView
             "VOICE" -> voiceView
             "VISION" -> visionView
             "TOOLS" -> toolsView
-            "MORE" -> moreView
             else -> homeView
         }
         root.removeAllViews()
@@ -455,6 +489,22 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
+                ).apply { bottomMargin = NexulaTheme.dp(this@MainActivity, 74f) }
+            )
+        }
+        bottomNavView?.let { nav ->
+            nav.setSelectedDestination(
+                when (destination) {
+                    "HOME", "CHAT", "AGENTS", "BUSINESS" -> destination
+                    else -> "SETTINGS"
+                }
+            )
+            root.addView(
+                nav,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    NexulaTheme.dp(this@MainActivity, 74f),
+                    android.view.Gravity.BOTTOM
                 )
             )
         }
@@ -729,6 +779,11 @@ class MainActivity : Activity() {
 
         chatView?.addMessage("You", message, true)
         voiceView?.addTranscript("Sir", message, true)
+
+        if (allowLocalCommands && isImageCreationRequest(message)) {
+            createCreativeImage(null, message, edit = false, forChat = true)
+            return
+        }
 
         if (allowLocalCommands) {
             val startMeetingNotes = Regex(
@@ -2696,14 +2751,27 @@ speechRecognizerActive = false
         }
     }
 
-    private fun createCreativeImage(imageUri: Uri?, prompt: String, edit: Boolean) {
+    private fun isImageCreationRequest(message: String): Boolean {
+        val hasImageTarget = Regex(
+            """(image|picture|photo|logo|wallpaper|चित्र|इमेज|तस्वीर|फोटो|लोगो)""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(message)
+        val hasCreateAction = Regex(
+            """(create|generate|draw|make|design|बना|बनाओ|बनाना|बना दो|तैयार करो)""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(message)
+        return hasImageTarget && hasCreateAction
+    }
+
+    private fun createCreativeImage(imageUri: Uri?, prompt: String, edit: Boolean, forChat: Boolean = false) {
         if (isSending) {
             showToast("Nexula अभी एक request पूरी कर रही है।")
             return
         }
         isSending = true
         visionView?.setCreativeEnabled(false)
-        visionView?.setAnalysisResult(if (edit) "फोटो edit हो रही है..." else "नई AI तस्वीर बनाई जा रही है...")
+        if (forChat) chatView?.showThinking(true)
+        else visionView?.setAnalysisResult(if (edit) "फोटो edit हो रही है..." else "नई AI तस्वीर बनाई जा रही है...")
         thread {
             val response = try {
                 var encodedImage: String? = null
@@ -2763,12 +2831,25 @@ speechRecognizerActive = false
             runOnUiThread {
                 isSending = false
                 visionView?.setCreativeEnabled(true)
+                if (forChat) chatView?.showThinking(false)
                 val image = response.first
                 if (image != null) {
-                    visionView?.setGeneratedImage(image)
-                    visionView?.setAnalysisResult("तस्वीर तैयार है। Model: ${response.second}")
+                    if (forChat) {
+                        try {
+                            val bytes = Base64.decode(image, Base64.DEFAULT)
+                            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                ?: throw IllegalStateException("Generated image decode नहीं हो सकी।")
+                            chatView?.addGeneratedImage("Nexula", bitmap, image, response.second)
+                        } catch (error: Exception) {
+                            chatView?.addMessage("Nexula", "तस्वीर बन गई, लेकिन chat में दिख नहीं सकी: ${error.message}", false)
+                        }
+                    } else {
+                        visionView?.setGeneratedImage(image)
+                        visionView?.setAnalysisResult("तस्वीर तैयार है। Model: ${response.second}")
+                    }
                 } else {
-                    visionView?.setAnalysisResult("Creative Studio error: ${response.second}")
+                    if (forChat) chatView?.addMessage("Nexula", "Image generation error: ${response.second}", false)
+                    else visionView?.setAnalysisResult("Creative Studio error: ${response.second}")
                 }
             }
         }

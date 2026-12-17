@@ -44,17 +44,17 @@ class VoiceLockActivity : Activity(), OrbStateHolder.StateListener {
         window.decorView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         window.decorView.isHapticFeedbackEnabled = false
 
-        // Preserve the real lock-screen wallpaper; show only a subtle compact ARC.
+        // Preserve the real lock-screen wallpaper; show a larger, brighter ARC.
         val root = FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
             isClickable = false
             isFocusable = false
         }
-        val side = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 0.27f).toInt()
-        root.addView(OrbView(this).apply { alpha = 0.72f; animationSpeed = 0.85f; maxFps = 24 },
+        val side = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 0.48f).toInt()
+        root.addView(OrbView(this).apply { alpha = 0.94f; animationSpeed = 1.0f; maxFps = 30 },
             FrameLayout.LayoutParams(side, side,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = (72f * resources.displayMetrics.density).toInt()
+                bottomMargin = (64f * resources.displayMetrics.density).toInt()
             })
         setContentView(root)
         OrbStateHolder.addStateListener(this)

@@ -43,20 +43,20 @@ class OrbOverlay(private val ctx: Context) {
 
             val density = ctx.resources.displayMetrics.density
             val side = (minOf(ctx.resources.displayMetrics.widthPixels,
-                ctx.resources.displayMetrics.heightPixels) * 0.27f).toInt()
+                ctx.resources.displayMetrics.heightPixels) * 0.48f).toInt()
             val frame = FrameLayout(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 isClickable = false
                 isFocusable = false
             }
-            // Keep the wallpaper/app visible; draw only a subtle, compact reactor.
+            // Keep the wallpaper/app visible; use a larger, high-contrast reactor while preserving touch-through.
             frame.addView(OrbView(ctx).apply {
-                alpha = 0.72f
-                maxFps = 24
-                animationSpeed = 0.85f
+                alpha = 0.94f
+                maxFps = 30
+                animationSpeed = 1.0f
             }, FrameLayout.LayoutParams(side, side,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = (72f * density).toInt()
+                bottomMargin = (64f * density).toInt()
             })
 
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
