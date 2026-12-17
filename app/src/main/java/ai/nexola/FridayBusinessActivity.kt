@@ -184,10 +184,11 @@ class FridayBusinessActivity : Activity() {
 
         page.addView(section("CURRENT LIMITS"))
         page.addView(label(
-            "• इस स्क्रीन से अभी products, stock या orders में कोई बदलाव नहीं होता।\n" +
-                "• Voice input केवल आपकी बोली को text में बदलता है।\n" +
-                "• Friday Chat में request का draft/analysis देगा; live API response के बिना success नहीं बताएगा।\n" +
-                "• Website API में sales analytics और image upload endpoint उपलब्ध नहीं हैं।",
+            "• AI listing copy और SEO draft बनाता है; Price, SKU, Stock, Size और Color आपको verify करने होंगे।\\n" +
+                "• Product, Stock और Order changes केवल Preview और आपकी final confirmation के बाद भेजे जाते हैं।\\n" +
+                "• Product हटाना अभी reversible soft-delete/hide है; permanent deletion उपलब्ध नहीं।\\n" +
+                "• Voice input अभी speech-to-text है; बोले गए commands का direct auto-execution अगला चरण है।\\n" +
+                "• Phone gallery photo upload, sales analytics और customer CRUD के लिए website API विस्तार बाकी है।",
             11f, muted
         ).apply { setPadding(0, 0, 0, dp(10)) })
 
