@@ -24,9 +24,10 @@ export async function handleFridayBusinessRequest(request,env,authorizeUser,cors
   const route=incoming.pathname.replace(/^\/business\/v1\/?/,"").split("/")[0];
   const method=request.method.toUpperCase();
   if(!READ.has(route)&&!WRITE.has(route))return reject("Unsupported business action.",404);
-  const writing=WRITE.has(route);
+  const writing=method!=="GET";
+  if(writing&&!WRITE.has(route))return reject("Method not allowed.",405);
+  if(!writing&&!READ.has(route))return reject("Method not allowed.",405);
   if(writing&&!["POST","PUT","PATCH"].includes(method))return reject("Method not allowed.",405);
-  if(!writing&&method!=="GET")return reject("Method not allowed.",405);
 
   const upstream=new URL(env.SANDAR_API_BASE);
   upstream.searchParams.set("r",route);
