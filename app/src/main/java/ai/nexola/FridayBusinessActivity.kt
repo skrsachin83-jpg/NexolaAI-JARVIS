@@ -344,7 +344,7 @@ class FridayBusinessActivity : Activity() {
                 if (photo.isNotBlank()) payload.put("images", JSONArray().put(photo))
                 dialog.dismiss()
                 showWriteConfirmation(
-                    "यह Product Listing वेबसाइट पर " + if (productId.isBlank() && productSku.isBlank()) "बनाई" else "अपडेट" + " होगी।",
+                    "यह Product Listing वेबसाइट पर " + (if (productId.isBlank() && productSku.isBlank()) "बनाई" else "अपडेट") + " होगी।",
                     payload,
                     "/business/v1/product",
                     "Product"
