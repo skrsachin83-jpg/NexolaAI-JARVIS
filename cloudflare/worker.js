@@ -61,8 +61,8 @@ function allowedOrigins(env) {
 function corsHeaders(origin, env) {
   const allowed = allowedOrigins(env);
   const headers = {
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
@@ -1565,8 +1565,23 @@ export default {
       return new Response(null, { status: 204, headers: cors });
     }
 
-    const fridayBusinessResponse = await handleFridayBusinessRoutes(request, env, cors);
-    if (fridayBusinessResponse) return fridayBusinessResponse;
+    const isFridayBusinessRoute = url.pathname === "/business/auth" || url.pathname.startsWith("/business/v1/");
+    if (isFridayBusinessRoute) {
+      if (!env.DB) return json({ error: "D1 database binding missing" }, 503, cors);
+      try {
+        await ensureSchema(env);
+        const businessIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const businessQuota = await rateLimit(env, businessIp, "business");
+        if (!businessQuota.allowed) {
+          return json({ error: "Friday Business API hourly request limit reached.", code: "BUSINESS_RATE_LIMIT" }, 429, cors);
+        }
+        const fridayBusinessResponse = await handleFridayBusinessRoutes(request, env, cors);
+        if (fridayBusinessResponse) return fridayBusinessResponse;
+      } catch (error) {
+        console.error("Friday Business route failed:", scrub(error?.message));
+        return json({ error: "Friday Business service unavailable." }, 503, cors);
+      }
+    }
 
     if (ADMIN_PATHS.has(url.pathname)) return await handleAdmin(request, env, url);
 

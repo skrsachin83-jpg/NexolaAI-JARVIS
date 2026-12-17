@@ -97,7 +97,7 @@ export async function handleFridayBusinessAuth(request, env, cors = {}) {
     return json({ ok:false, error:"Invalid JSON body." }, 400, cors);
   }
   const supplied = typeof body?.ownerToken === "string" ? body.ownerToken : "";
-  if (!await secretMatches(supplied, String(env.BUSINESS_OWNER_TOKEN))) {
+  if (supplied.length < 32 || supplied.length > 512 || !await secretMatches(supplied, String(env.BUSINESS_OWNER_TOKEN))) {
     return json({ ok:false, error:"Owner authentication failed." }, 401, cors);
   }
   return json({ ok:true, sessionToken:await issueSession(env), tokenType:"Bearer", expiresInSeconds:TTL_SECONDS }, 200, cors);
