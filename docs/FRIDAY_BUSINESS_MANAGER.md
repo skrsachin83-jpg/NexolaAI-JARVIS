@@ -30,8 +30,8 @@ Set Worker variables/secrets only after reviewing the existing Worker router:
 
 Do not use database credentials, Razorpay secrets, or the admin password. Rotate any credentials that were included in the shared website ZIP.
 
-## Integration is intentionally not wired/deployed yet
-The repository's current tracked Cloudflare directory contains route modules but not the live Worker entrypoint/router or its owner-authentication implementation. Therefore this PR adds a reusable bridge module and contract only. Before exposing `/business/v1/*`, the maintainer must connect the existing authenticated owner-session check to `authorizeUser` in the actual Worker router. Never replace that callback with a static token embedded in the Android APK.
+## Worker integration status
+The current live Worker source has now been synchronized into `cloudflare/worker.js` and the Friday router is wired in the tracked source. The routes are still **not deployed**. The router uses a dedicated owner token to issue a short-lived HMAC session; it does not trust the Android-generated `userId` and does not reuse Voice Studio `ADMIN_TOKEN`. Never place the SANDAR API key or owner token in source code or the APK.
 
 ## Voice workflow and safety
 1. Friday interprets the spoken request into a typed business intent.
@@ -46,21 +46,20 @@ Examples:
 - “Friday, pending orders batao” → read orders with filters; no write.
 - “Friday, naya product bana do” → image understanding and AI copy are a separate generation stage. Price, SKU, stock and product identity must be supplied or explicitly confirmed; AI must not invent commercial facts.
 
-## Not yet implemented
-- Android Friday Business screen and voice-intent execution.
-- Existing Worker router integration and authenticated session adapter.
-- Image upload/storage and AI image-to-listing generation.
+## Remaining work
+- Deploy the prepared Worker only after the required secrets are configured and the owner explicitly approves deployment.
+- Add the Android confirmed-write UI and structured voice-intent execution for stock, product and order-status actions.
+- Image upload/storage and AI image-to-listing generation (the website API has no image-upload route).
 - Dashboard analytics and customer management (the website API does not currently expose these).
 - Runtime tests against the live store. No live API request or deployment was performed.
 
 
-## Android preview UI (PR: Friday Business UI)
-- Adds a Friday Business Manager entry on the Nexula home screen.
-- Includes quick prompts for products, orders, stock, listing drafts and sales availability.
-- Uses Android speech recognition to transcribe a spoken command, then lets the owner review it before handing it to Friday's Chat prompt.
-- This is a preview/draft workflow only. It does not make live store API calls or modify the website.
-- The prompt explicitly prevents claims of successful reads/writes while the Worker route/auth adapter is not connected.
-- Photo upload, image-to-listing generation, live product/order reads and confirmed write execution remain blocked on the server integration stage.
+## Android Friday Business screen
+- Adds a Friday Business Manager entry on the Nexula home screen, quick business prompts and Hindi speech-to-text.
+- Adds a dedicated owner-token login field and Products/Orders read controls.
+- Stores only the 20-minute session token encrypted with Android Keystore AES-GCM; the owner token is not persisted.
+- Live reads will work only after the prepared Worker source is deployed and all required secrets are configured.
+- Writes are not exposed in the Android UI yet; the bridge still rejects every write without `confirmed: true`.
 
 
 ## Dedicated owner authentication (prepared; not deployed)
@@ -73,3 +72,13 @@ Examples:
 - `POST /business/v1/stock`, `/product`, and `/order_status` require that session and `confirmed: true`.
 - Login attempts are throttled in D1. Sessions use HMAC-SHA256 and validate issuer, audience, issue time and expiry.
 - The app's locally generated `userId` is not proof of ownership. Business authorization does not rely on it. Voice Studio `ADMIN_TOKEN` remains separate.
+
+
+## Setup checklist (before deployment)
+1. In SANDAR Admin → API & Apps, create a dedicated API key with Products read/write and Orders access. Copy it once; do not use the website database password, admin password or Razorpay credentials.
+2. In Cloudflare Worker `nexolaai`, configure secret `SANDAR_API_KEY`.
+3. Configure a new high-entropy secret `BUSINESS_OWNER_TOKEN` (32+ characters). This is the separate credential the owner types into Friday's secure login field.
+4. Configure an independent random secret `BUSINESS_SESSION_SECRET` (32+ characters). Do not reuse any other NexolaAI secret.
+5. Preserve the existing `ALLOWED_ORIGINS`, `GEMINI_TTS_MODEL`, Workers AI and D1 bindings. `SANDAR_API_BASE` is already present in the prepared Wrangler config.
+6. Review the exact PR and explicitly approve deployment before the Worker is uploaded. Until then, the live Worker and website remain unchanged.
+7. After deployment, connect Friday from the Android screen, then test read-only Products and Orders first. Stock/product/order writes remain disabled in the app until the confirmation UI is implemented.
