@@ -5,6 +5,7 @@
   "compatibility_date": "2026-10-23",
   "vars": {
     "ALLOWED_ORIGINS": "https://nexolaai.web1337.net",
+    "GEMINI_TTS_MODEL": "gemini-3.8-flash-lite-tts",
     "SANDAR_API_BASE": "https://sandar.wuaze.com/api.php"
   },
   "ai": { "binding": "AI" },
