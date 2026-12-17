@@ -8,7 +8,7 @@ const READ = new Set(["ping","products","product","categories","orders","order"]
 const WRITE = new Set(["stock","product","products","order_status","delete"]);
 function json(data,status=200,cors={}) { return new Response(JSON.stringify(data),{status,headers:{...HEADERS,...cors}}); }
 function fail(message,status=400,cors={}) { return json({ok:false,error:message},status,cors); }
-function validId(value) { return /^\\d{1,10}$/.test(String(value ?? "")); }
+function validId(value) { return /^\d{1,10}$/.test(String(value ?? "")); }
 function validSku(value) { return /^[A-Za-z0-9_-]{1,80}$/.test(String(value ?? "")); }
 function cleanQuery(source,allowed) { const out=new URLSearchParams(); for(const key of allowed){const value=source.get(key);if(value!==null&&value!=="")out.set(key,value.slice(0,160));} return out; }
 
@@ -33,7 +33,7 @@ export async function handleFridayBusinessRequest(request,env,authorizeUser,cors
   if(!env.SANDAR_API_BASE||!env.SANDAR_API_KEY)return reject("SANDAR API secrets are not configured.",503);
 
   const incoming=new URL(request.url);
-  const route=incoming.pathname.replace(/^\\/business\\/v1\\/?/,"").split("/")[0];
+  const route=incoming.pathname.startsWith("/business/v1/")?incoming.pathname.slice("/business/v1/".length).split("/")[0]:"";
   const method=request.method.toUpperCase();
   if(!READ.has(route)&&!WRITE.has(route))return reject("Unsupported business action.",404);
   if(method==="GET"&&!READ.has(route))return reject("Method not allowed.",405);
