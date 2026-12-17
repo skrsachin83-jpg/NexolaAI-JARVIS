@@ -172,7 +172,8 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
                 Triple("◷", "CALENDAR & DAILY BRIEF", "JARVIS_CALENDAR"),
                 Triple("⏱", "ALARMS & TIMERS", "JARVIS_TIMER"),
                 Triple("⌘", "PHONE ASSIST", "PHONE"),
-                Triple("▤", "MEMORY & NOTES", "JARVIS_MEMORY")
+                Triple("▤", "MEMORY & NOTES", "JARVIS_MEMORY"),
+                Triple("♡", "DATING ASSISTANT", "JARVIS_DATING")
             )
             ai.nexola.jarvis.Avatar.FRIDAY -> listOf(
                 Triple("⌕", "LIVE WEB SEARCH", "FRIDAY_WEB"),
