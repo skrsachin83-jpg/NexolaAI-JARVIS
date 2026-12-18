@@ -194,7 +194,7 @@ class FridayBusinessActivity : Activity() {
                 "• Product, Stock और Order changes केवल Preview और आपकी final confirmation के बाद भेजे जाते हैं।\n" +
                 "• Product हटाना अभी reversible soft-delete/hide है; permanent deletion उपलब्ध नहीं।\n" +
                 "• Voice से exact Product ID/SKU का stock, Order ID status और listing editor खोला जा सकता है; final confirmation जरूरी है।\n" +
-                "• Phone gallery photo upload, sales analytics और customer CRUD के लिए website API विस्तार बाकी है।",
+                "• Gallery photo से AI visual draft बन सकता है; photo को वेबसाइट पर upload करने, sales analytics और customer CRUD के लिए website API विस्तार बाकी है।",
             11f, muted
         ).apply { setPadding(0, 0, 0, dp(10)) })
 
