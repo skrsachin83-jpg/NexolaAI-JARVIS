@@ -29,6 +29,17 @@ class AgentEngineCoreTest {
             permissions.authorize(plan, Avatar.NEXULA, userConfirmed = true))
     }
 
+    @Test fun calendarWriteIsNotMistakenForCalendarRead() {
+        val plan = planner.plan("add a meeting event to my calendar", Avatar.NEXULA)
+        assertEquals(ToolId.CALENDAR_WRITE, plan.toolId)
+        assertTrue(plan.requiresConfirmation)
+    }
+
+    @Test fun deviceSettingsAreClassifiedBeforeGenericAppOpen() {
+        val plan = planner.plan("open wifi settings", Avatar.NEXULA)
+        assertEquals(ToolId.DEVICE_SETTINGS, plan.toolId)
+    }
+
     @Test fun unmatchedRequestStaysOnChatRoute() {
         assertEquals(AgentRoute.CHAT, planner.plan("explain photosynthesis", Avatar.NEXULA).route)
     }
