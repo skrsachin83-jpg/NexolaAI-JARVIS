@@ -665,6 +665,7 @@ class FridayBusinessActivity : Activity() {
             lower.contains("नया product") || lower.contains("नया प्रोडक्ट")) {
             val name = text
                 .replace(Regex("(?i)^(please\\s+)?(make|create|add|new product|listing)\\s*"), "")
+                .replace(Regex("(?i)^(product\\s+)?listing\\s*(for)?\\s*"), "")
                 .replace(Regex("^(नया\\s+)?(प्रोडक्ट|product)?\\s*(की|का)?\\s*(लिस्टिंग|बनाओ|बना दो)\\s*"), "")
                 .trim()
             status.text = "Voice command समझी: नई Product Listing का editor खोल रहा हूँ।"
