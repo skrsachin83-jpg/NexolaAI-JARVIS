@@ -27,8 +27,8 @@ import java.util.UUID
 /**
  * Friday's SANDAR COLLECTION business workspace.
  *
- * Voice capture and prompt hand-off are active. Live store operations are
- * intentionally disabled until the authenticated Worker route is integrated.
+ * Voice capture supports explicit, structured business intents. All writes
+ * still require owner authentication and a final on-screen confirmation.
  */
 class FridayBusinessActivity : Activity() {
 
@@ -187,7 +187,7 @@ class FridayBusinessActivity : Activity() {
             "• AI listing copy और SEO draft बनाता है; Price, SKU, Stock, Size और Color आपको verify करने होंगे।\n" +
                 "• Product, Stock और Order changes केवल Preview और आपकी final confirmation के बाद भेजे जाते हैं।\n" +
                 "• Product हटाना अभी reversible soft-delete/hide है; permanent deletion उपलब्ध नहीं।\n" +
-                "• Voice input अभी speech-to-text है; बोले गए commands का direct auto-execution अगला चरण है।\n" +
+                "• Voice से exact Product ID/SKU का stock, Order ID status और listing editor खोला जा सकता है; final confirmation जरूरी है।\n" +
                 "• Phone gallery photo upload, sales analytics और customer CRUD के लिए website API विस्तार बाकी है।",
             11f, muted
         ).apply { setPadding(0, 0, 0, dp(10)) })
