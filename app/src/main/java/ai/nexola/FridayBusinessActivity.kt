@@ -4,6 +4,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
+import android.util.Base64
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -40,6 +44,7 @@ class FridayBusinessActivity : Activity() {
     private lateinit var sessionStore: FridayBusinessSessionStore
     private val io = Executors.newSingleThreadExecutor()
     private var pendingCommand = ""
+    private var pendingPhotoAnalysis: ((JSONObject) -> Unit)? = null
 
     private val cyan = Color.rgb(217, 181, 110)
     private val backgroundColor = Color.rgb(8, 12, 22)
@@ -296,6 +301,33 @@ class FridayBusinessActivity : Activity() {
         val seoTitle = addField("SEO Title")
         val seoDescription = addField("SEO Meta Description", 3)
         val imageUrl = addField("Product Image URL(s) — हर URL अलग line में; phone photo upload अभी pending", 3)
+
+        val analyzePhoto = Button(this).apply {
+            text = "📷 Gallery से Product Photo चुनें और AI से पहचानें"
+            isAllCaps = false
+            setOnClickListener {
+                pendingPhotoAnalysis = { facts ->
+                    val suggestedName = facts.optString("product_title")
+                    if (name.text.isNullOrBlank() && suggestedName.isNotBlank()) name.setText(suggestedName)
+                    if (category.text.isNullOrBlank()) category.setText(facts.optString("category"))
+                    if (color.text.isNullOrBlank()) color.setText(facts.optString("color"))
+                    if (short.text.isNullOrBlank()) short.setText(facts.optString("short_description"))
+                    if (description.text.isNullOrBlank()) description.setText(facts.optString("description"))
+                    resultView.text = "फोटो से AI draft आया। रंग/नाम/विवरण जाँचें। Price, Stock, SKU और Size फोटो से अनुमान नहीं लगाए गए। फोटो वेबसाइट पर upload नहीं हुई है।"
+                }
+                val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                }
+                try {
+                    startActivityForResult(picker, REQUEST_PRODUCT_PHOTO)
+                } catch (_: Exception) {
+                    pendingPhotoAnalysis = null
+                    Toast.makeText(this@FridayBusinessActivity, "Gallery picker उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        form.addView(analyzePhoto, match().apply { topMargin = dp(8) })
         val generate = Button(this).apply {
             text = "AI से Product Copy + SEO तैयार करें"
             isAllCaps = false
@@ -361,6 +393,68 @@ class FridayBusinessActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+
+    private fun analyzeProductPhoto(uri: Uri, onReady: (JSONObject) -> Unit) {
+        if (sessionStore.read().isNullOrBlank()) {
+            status.text = "पहले Secure Store Login करें।"
+            return
+        }
+        status.text = "Photo को सुरक्षित रूप से छोटा करके AI Vision को भेजा जा रहा है..."
+        io.execute {
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    ?: throw IllegalStateException("Photo file पढ़ी नहीं जा सकी")
+                var sample = 1
+                while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                val bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                    ?: throw IllegalStateException("Photo decode नहीं हुई")
+                val bytes = ByteArrayOutputStream().use { output ->
+                    var quality = 84
+                    do {
+                        output.reset()
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                        quality -= 8
+                    } while (output.size() > 4_500_000 && quality >= 48)
+                    output.toByteArray()
+                }
+                bitmap.recycle()
+                if (bytes.size > 5_000_000) throw IllegalArgumentException("Photo बहुत बड़ी है; छोटी image चुनें")
+                val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val question = "You are a careful ecommerce catalog assistant for an Indian clothing store. " +
+                    "Inspect this product photo and return ONLY valid JSON with keys product_title, category, color, " +
+                    "short_description, description, visible_text, uncertainty. " +
+                    "Only describe clearly visible visual facts. Never guess fabric, material, brand, size, measurements, " +
+                    "price, stock, SKU, origin, quality, or certification. If uncertain, use an empty string and explain " +
+                    "uncertainty. Do not claim a feature that cannot be verified from the image."
+                val body = JSONObject()
+                    .put("imageBase64", encoded)
+                    .put("mimeType", "image/jpeg")
+                    .put("question", question)
+                val (code, response) = requestWorker("/vision", "POST", body, null)
+                val raw = response.optString("reply")
+                val start = raw.indexOf('{')
+                val end = raw.lastIndexOf('}')
+                val cleaned = if (start >= 0 && end > start) raw.substring(start, end + 1) else ""
+                val facts = if (code in 200..299 && cleaned.isNotBlank()) JSONObject(cleaned) else null
+                runOnUiThread {
+                    if (facts != null) {
+                        onReady(facts)
+                        status.text = "PHOTO ANALYSIS COMPLETE • Listing fields में visual draft भरा गया।"
+                    } else {
+                        status.text = "Photo analysis असफल • " + response.optString("error").ifBlank { "HTTP $code" }
+                        resultView.text = response.optString("detail").ifBlank { response.toString(2).take(1200) }
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = "Photo analysis असफल • " + (error.message ?: "Image error")
+                }
+            }
+        }
     }
 
     private fun generateSeoDraft(
@@ -542,7 +636,7 @@ class FridayBusinessActivity : Activity() {
         try {
             connection.requestMethod = method
             connection.connectTimeout = 12000
-            connection.readTimeout = 20000
+            connection.readTimeout = 60000
             connection.setRequestProperty("Origin", WORKER_ORIGIN)
             connection.setRequestProperty("Accept", "application/json")
             if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
@@ -588,6 +682,14 @@ class FridayBusinessActivity : Activity() {
     @Deprecated("Uses the platform speech recognizer activity for broad Android compatibility.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PRODUCT_PHOTO) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            val callback = pendingPhotoAnalysis
+            pendingPhotoAnalysis = null
+            if (uri != null && callback != null) analyzeProductPhoto(uri, callback)
+            else if (resultCode != RESULT_OK) status.text = "Photo selection रद्द की गई।"
+            return
+        }
         if (requestCode != REQUEST_VOICE || resultCode != RESULT_OK) return
         val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             ?.firstOrNull()?.trim().orEmpty()
@@ -855,6 +957,7 @@ class FridayBusinessActivity : Activity() {
 
     companion object {
         private const val REQUEST_VOICE = 810
+        private const val REQUEST_PRODUCT_PHOTO = 811
         private const val WORKER_BASE = "https://nexolaai.skrsachin83.workers.dev"
         private const val WORKER_ORIGIN = "https://nexolaai.web1337.net"
         const val EXTRA_FRIDAY_PROMPT = "ai.nexola.extra.FRIDAY_PROMPT"
