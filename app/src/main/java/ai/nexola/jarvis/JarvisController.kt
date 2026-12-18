@@ -201,6 +201,35 @@ class JarvisController(context: Context, private val host: JarvisHost) {
                 dismiss()
             }
             VoiceIntent.Dismiss -> dismiss()
+            is VoiceIntent.MapNavigation -> {
+                val destination = android.net.Uri.encode(intent.destination)
+                val opened = try {
+                    val navigation = Intent(
+                        Intent.ACTION_VIEW,
+                        android.net.Uri.parse("google.navigation:q=$destination&mode=d")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (navigation.resolveActivity(app.packageManager) != null) {
+                        app.startActivity(navigation)
+                        true
+                    } else {
+                        val search = Intent(
+                            Intent.ACTION_VIEW,
+                            android.net.Uri.parse("geo:0,0?q=$destination")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (search.resolveActivity(app.packageManager) != null) {
+                            app.startActivity(search)
+                            true
+                        } else false
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+                say(
+                    if (opened) "${avatar.address}, Google Maps में ${intent.destination} का रास्ता खोल दिया है।"
+                    else "${avatar.address}, अभी Maps नहीं खुल पाया। कृपया destination का नाम दोबारा बोलें।",
+                    if (opened) OrbMood.CALM else OrbMood.SERIOUS
+                )
+            }
             VoiceIntent.Time -> {
                 val now = Date()
                 val tm = SimpleDateFormat("h:mm", Locale.ENGLISH).format(now)
