@@ -78,8 +78,13 @@ class DatingAssistantActivity : Activity() {
         ))
 
         page.addView(section("1  •  CHOOSE PLATFORM"))
-        page.addView(chipRow(platforms, selectedPlatform) { selectedPlatform = it })
+        var openAppButton: Button? = null
+        page.addView(chipRow(platforms, selectedPlatform) {
+            selectedPlatform = it
+            openAppButton?.text = "OPEN $it"
+        })
         val openApp = actionButton("OPEN $selectedPlatform")
+        openAppButton = openApp
         openApp.setOnClickListener { openPlatform(selectedPlatform) }
         page.addView(openApp)
         page.addView(label(
@@ -146,7 +151,7 @@ class DatingAssistantActivity : Activity() {
         }
         if (url.isNotEmpty()) {
             val parsed = runCatching { Uri.parse(url) }.getOrNull()
-            if (parsed?.scheme !in listOf("https", "http") || parsed?.host.isNullOrBlank()) {
+            if (parsed == null || parsed.scheme !in listOf("https", "http") || parsed.host.isNullOrBlank()) {
                 status.text = "प्रोफाइल लिंक सही https:// या http:// URL होना चाहिए।"
                 return
             }
