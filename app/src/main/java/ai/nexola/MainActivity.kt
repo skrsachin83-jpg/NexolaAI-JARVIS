@@ -767,6 +767,16 @@ class MainActivity : Activity() {
                     showToast("${intent.avatar.displayName} Avatar सक्रिय है।")
                     return
                 }
+                is ai.nexola.jarvis.VoiceIntent.MapNavigation -> {
+                    val opened = openMapNavigation(intent.destination)
+                    val reply = if (opened) {
+                        "सर, ${intent.destination} के लिए Google Maps navigation खोल दिया है। अब Maps आपको live route, दूरी और मोड़ की voice guidance देगा। सुरक्षित तरीके से चलाइए।"
+                    } else {
+                        "सर, Google Maps अभी नहीं खुल पाया। कृपया Maps install या enable करके फिर कोशिश करें।"
+                    }
+                    finishLocalReplyAsAvatar(message, reply, ai.nexola.jarvis.Avatar.JARVIS)
+                    return
+                }
                 is ai.nexola.jarvis.VoiceIntent.YouTubeSearch -> {
                     if (!hasAvatarTool(ai.nexola.jarvis.ToolId.YOUTUBE_SEARCH)) {
                         finishLocalReply(message, "${selectedAvatar().displayName} के लिए YouTube search उपलब्ध नहीं है। इसके लिए Friday चुनें।")
@@ -895,6 +905,35 @@ class MainActivity : Activity() {
         voiceView?.addTranscript(speakerName, reply, false)
 
         speakText(reply)
+    }
+
+    private fun finishLocalReplyAsAvatar(message: String, reply: String, avatar: ai.nexola.jarvis.Avatar) {
+        smartCore.saveTurn(message, reply)
+        chatView?.addMessage(avatar.displayName, reply, false)
+        voiceView?.addTranscript(avatar.address, reply, false)
+        speakText(reply, voiceAvatarOverride = avatar)
+    }
+
+    private fun openMapNavigation(destination: String): Boolean {
+        val navigationUri = Uri.parse("google.navigation:q=" + Uri.encode(destination) + "&mode=d")
+        val mapsIntent = Intent(Intent.ACTION_VIEW, navigationUri).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+        return try {
+            if (mapsIntent.resolveActivity(packageManager) != null) {
+                startActivity(mapsIntent)
+                true
+            } else {
+                val searchUri = Uri.parse("geo:0,0?q=" + Uri.encode(destination))
+                val fallback = Intent(Intent.ACTION_VIEW, searchUri)
+                if (fallback.resolveActivity(packageManager) != null) {
+                    startActivity(fallback)
+                    true
+                } else false
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun finishConversationCycle() {
