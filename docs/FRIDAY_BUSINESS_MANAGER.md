@@ -94,3 +94,12 @@ Examples:
 - The website API can fetch and store remote image URLs, but it does not provide a phone-photo upload endpoint. The Android editor accepts up to five remote image URLs (one per line); direct gallery-photo upload and image-based product recognition remain pending a website upload/storage endpoint.
 - The AI draft stage does not set price, stock, SKU, size, color or material. The form also captures category, size, color, MRP, stock, descriptions and up to five remote image URLs. The owner must provide/verify these before saving.
 - These changes are source-only. No Worker deployment, Cloudflare secret configuration, live SANDAR write, or device test is performed by this PR.
+
+
+## Structured voice actions
+- Friday parses a small, explicit set of Hindi/English business commands locally.
+- Supported voice intents: set stock by exact Product ID/SKU (including zero = sold out), change order status by exact Order ID, hide a product by exact ID/SKU, and open the new-listing editor.
+- Examples: "stock SKU ABC-12 to 4"; "order 123 shipped"; "delete product id 456"; "new product listing".
+- The voice parser never guesses a product from a display name and never executes a write immediately. It displays a confirmation dialog; the existing owner session and Worker-side `confirmed: true` check remain mandatory.
+- Unrecognized or ambiguous speech stays as text for the Friday chat hand-off; no store write is attempted.
+- This does not yet support conversational name-based product resolution, photo upload, or image recognition. Those require a verified product search flow and a website upload/storage API.
