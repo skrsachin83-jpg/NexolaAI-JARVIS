@@ -1,7 +1,6 @@
 package ai.nexola.jarvis
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,14 +33,14 @@ class AgentEngineCoreTest {
         assertEquals(AgentRoute.CHAT, planner.plan("explain photosynthesis", Avatar.NEXULA).route)
     }
 
-    @Test fun actionHistoryIsBoundedAndStoresOnlyStatusMetadata() {
+    @Test fun actionHistoryIsBoundedAndMetadataOnly() {
         val history = ActionHistory(capacity = 2)
-        history.append(ActionRecord(ToolId.SET_TIMER, ActionOutcome.SUCCEEDED, 1L, "Timer set"))
-        history.append(ActionRecord(ToolId.DIAL, ActionOutcome.CANCELLED, 2L, "User cancelled"))
-        history.append(ActionRecord(ToolId.OPEN_APP, ActionOutcome.FAILED, 3L, "App unavailable"))
+        history.append(ActionRecord(ToolId.SET_TIMER, ActionOutcome.SUCCEEDED, 1L))
+        history.append(ActionRecord(ToolId.DIAL, ActionOutcome.CANCELLED, 2L))
+        history.append(ActionRecord(ToolId.OPEN_APP, ActionOutcome.FAILED, 3L))
         val recent = history.recent()
         assertEquals(2, recent.size)
         assertEquals(ToolId.DIAL, recent[0].toolId)
-        assertNotNull(recent[1].summary)
+        assertEquals(ActionOutcome.FAILED, recent[1].outcome)
     }
 }
