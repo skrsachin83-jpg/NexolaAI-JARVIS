@@ -56,6 +56,7 @@ class DatingAssistantActivity : Activity() {
         title = "Nexula Dating Finder"
         buildUi()
         refreshSavedProfiles()
+        renderConversation()
     }
 
     private var selectedProfileId: String? = null
@@ -141,13 +142,20 @@ class DatingAssistantActivity : Activity() {
         draftView.setPadding(dp(12), dp(12), dp(12), dp(12))
         draftView.background = rounded(panel)
         page.addView(draftView)
-        copyButton = smallButton("COPY DRAFT") { copyLatestDraft() }
+        copyButton = actionButton("COPY DRAFT").apply { setOnClickListener { copyLatestDraft() } }
         copyButton.isEnabled = false
         page.addView(copyButton)
         page.addView(actionButton("OPEN SELECTED PROFILE").apply {
             setOnClickListener {
                 val profile = selectedProfile()
                 if (profile == null) showStatus("पहले shortlist से प्रोफाइल चुनें।") else openSavedProfile(profile)
+            }
+        })
+        page.addView(actionButton("REMOVE SELECTED PROFILE").apply {
+            setOnClickListener {
+                val profile = selectedProfile()
+                if (profile != null) removeProfile(profile.optString("id"))
+                else showStatus("पहले प्रोफाइल चुनें।")
             }
         })
         page.addView(actionButton("MARK MESSAGE AS SENT").apply {
@@ -219,6 +227,8 @@ class DatingAssistantActivity : Activity() {
             ))
             card.setOnClickListener {
                 selectedProfileId = id
+                latestDraft = ""; draftView.text = "आपका message draft यहाँ दिखाई देगा।"
+                copyButton.isEnabled = false
                 refreshSavedProfiles(); renderConversation()
             }
             profileList.addView(card, LinearLayout.LayoutParams(
@@ -242,7 +252,7 @@ class DatingAssistantActivity : Activity() {
         val profiles = readProfiles()
         for (i in profiles.length() - 1 downTo 0) {
             val item = profiles.optJSONObject(i) ?: continue
-            if (item.optString("id") == selectedProfileId) return item
+            if (item.optString("id") == selectedProfileId && item.optString("platform") == selectedPlatform) return item
         }
         return null
     }
