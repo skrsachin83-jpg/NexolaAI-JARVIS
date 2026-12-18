@@ -623,7 +623,7 @@ class FridayBusinessActivity : Activity() {
         }
 
         val namedStockMatch = Regex(
-            """^(?:friday[, ]*)?(?:stock\s+)?(.+?)\s+(?:का\s+)?(?:stock\s*)?(?:(?:to|में)\s*(\d{1,6})|(\d{1,6})\s*(?:कर\s*दो|रखो))$""",
+            """^(?:friday[, ]*)?(?:stock\s+)?(.+?)\s+(?:(?:का|ka)\s+)?(?:stock\s*)?(?:(?:to|में)\s*(\d{1,6})|(\d{1,6})\s*(?:(?:कर|kar)\s*दो|do|रखो|rakh\s*do))$""",
             RegexOption.IGNORE_CASE
         ).find(text)
         if (namedStockMatch != null) {
