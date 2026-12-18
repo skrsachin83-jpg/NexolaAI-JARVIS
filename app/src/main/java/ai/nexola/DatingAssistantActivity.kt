@@ -322,8 +322,6 @@ class DatingAssistantActivity : Activity() {
         val incoming = replyInput.text.toString().trim()
         if (incoming.isEmpty()) { showStatus("पहले सामने वाले का नया message paste करें।"); return }
         val profile = selectedProfile() ?: run { showStatus("पहले shortlist से profile चुनें।"); return }
-        appendHistory(profile, "user", incoming); persistProfile(profile)
-        replyInput.text.clear(); renderConversation()
         requestDraft(true, incoming)
     }
 
@@ -347,8 +345,10 @@ class DatingAssistantActivity : Activity() {
                 }
                 latestDraft = answer.trim()
                 profile.put("latestDraft", latestDraft)
+                if (isReply) appendHistory(profile, "user", incoming)
                 appendHistory(profile, "assistant", latestDraft)
                 persistProfile(profile)
+                if (isReply && selectedProfileId == profile.optString("id")) replyInput.text.clear()
                 renderConversation()
                 showStatus("Draft तैयार है। Review करें, फिर Copy करके official app में भेजें।")
             }
