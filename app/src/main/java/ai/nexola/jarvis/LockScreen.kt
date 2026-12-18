@@ -44,18 +44,17 @@ class VoiceLockActivity : Activity(), OrbStateHolder.StateListener {
         window.decorView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         window.decorView.isHapticFeedbackEnabled = false
 
-        // Preserve the real lock-screen wallpaper; show only a subtle compact ARC.
+        // Full-screen energy field with the large Arc Reactor centered above the lock wallpaper.
         val root = FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
             isClickable = false
             isFocusable = false
         }
-        val side = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 0.27f).toInt()
-        root.addView(OrbView(this).apply { alpha = 0.72f; animationSpeed = 0.85f; maxFps = 24 },
-            FrameLayout.LayoutParams(side, side,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = (72f * resources.displayMetrics.density).toInt()
-            })
+        val side = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 0.84f).toInt()
+        root.addView(AmbientHudView(this), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        root.addView(OrbView(this).apply { alpha = 1f; animationSpeed = 1.15f; maxFps = 30 },
+            FrameLayout.LayoutParams(side, side, Gravity.CENTER))
         setContentView(root)
         OrbStateHolder.addStateListener(this)
         if (OrbStateHolder.snap.state == OrbState.IDLE) onOrbStateChanged(OrbState.IDLE)
