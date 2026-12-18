@@ -103,3 +103,11 @@ Examples:
 - The voice parser never guesses a product from a display name and never executes a write immediately. It displays a confirmation dialog; the existing owner session and Worker-side `confirmed: true` check remain mandatory.
 - Unrecognized or ambiguous speech stays as text for the Friday chat hand-off; no store write is attempted.
 - This does not yet support conversational name-based product resolution, photo upload, or image recognition. Those require a verified product search flow and a website upload/storage API.
+
+## Product-name stock voice resolution
+- Stock commands may identify a product by its spoken display name, for example: "stock Black T-shirt to 0" or "Black T-shirt ka stock 0 kar do".
+- Friday searches the authenticated `/business/v1/products` endpoint and accepts only a normalized exact product-name match; partial/fuzzy matches never trigger a write.
+- No exact match means no action. Multiple exact-name records are shown as an explicit choice list; the owner must select one.
+- The selected product's API-returned ID/SKU and proposed quantity are shown in the existing final confirmation dialog. The stock write still requires the owner session and Worker-side `confirmed: true`.
+- Product search is limited to the first 100 API results returned by the current query. If the store API does not return a matching product in that page, use its exact ID/SKU instead.
+- No Worker deployment, secrets change, live store write, or physical-device test is part of this source change.
