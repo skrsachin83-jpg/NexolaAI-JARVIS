@@ -675,7 +675,8 @@ class MainActivity : Activity() {
         wakeConversation = true
         voiceSession = false
         listenAfterSpeech = false
-        awaitingCommand = false
+        // One spoken command is captured after the selected character's greeting.
+        awaitingCommand = true
         sttErrorStreak = 0
         // A model may call only its own character. Missing model IDs are never broadcast.
         val callEvent = if (source == ai.nexola.jarvis.CallSource.WAKE_WORD) ai.nexola.jarvis.CallEvent.fromWakeModel(avatarId) else runCatching { ai.nexola.jarvis.CallEvent(ai.nexola.jarvis.Avatar.valueOf(avatarId.uppercase(Locale.ROOT)), source) }.getOrNull()
@@ -1188,7 +1189,7 @@ class MainActivity : Activity() {
         if (!orbOverlay.canShow() && overlayPromptDue()) {
             AlertDialog.Builder(this)
                 .setTitle("Floating Arc Reactor")
-                .setMessage("Background Live Voice में छोटा centered Arc Reactor दिखाने के लिए Display over other apps अनुमति दें। Orb taps या swipes block नहीं करेगा।")
+                .setMessage("Background Live Voice में full-screen cinematic Arc Reactor दिखाने के लिए Display over other apps अनुमति दें। Orb taps या swipes block नहीं करेगा।")
                 .setNegativeButton("अभी नहीं", null)
                 .setPositiveButton("अनुमति दें") { _, _ ->
                     try { startActivity(ai.nexola.jarvis.OrbOverlay.permissionIntent(this)) }
