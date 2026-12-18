@@ -68,6 +68,8 @@ class DatingAssistantActivity : Activity() {
     private lateinit var copyButton: Button
     private lateinit var profileList: LinearLayout
     private lateinit var activityStatus: TextView
+    private lateinit var profileForm: LinearLayout
+    private lateinit var addProfileButton: Button
     private val appPrefs by lazy { getSharedPreferences("nexolaai", MODE_PRIVATE) }
     private val api = "https://nexolaai.skrsachin83.workers.dev"
     private val origin = "https://nexolaai.web1337.net"
@@ -96,15 +98,33 @@ class DatingAssistantActivity : Activity() {
         open.setOnClickListener { openPlatform(selectedPlatform) }
         page.addView(open)
 
-        page.addView(section("SAVE A PROFILE"))
+        page.addView(section("CHAT STYLE"))
+        page.addView(chipRow(modes, selectedMode) { selectedMode = it })
+
+        page.addView(section("ADD A PROFILE"))
+        addProfileButton = actionButton("ADD NEW PROFILE").apply {
+            setOnClickListener {
+                val opening = profileForm.visibility != View.VISIBLE
+                profileForm.visibility = if (opening) View.VISIBLE else View.GONE
+                text = if (opening) "CLOSE PROFILE FORM" else "ADD NEW PROFILE"
+            }
+        }
+        page.addView(addProfileButton)
+        profileForm = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(11), dp(10), dp(11), dp(11))
+            background = rounded(panel)
+            visibility = View.GONE
+        }
         nameInput = field("Name / username")
         urlInput = field("Public profile link (optional)")
         profileInput = field("Public bio, interests or details you noticed")
         interestsInput = field("Your interests: music, travel, books...")
         intentInput = field("Your intention: friendship, dating, serious relationship")
-        page.addView(nameInput); page.addView(urlInput); page.addView(profileInput)
-        page.addView(interestsInput); page.addView(intentInput)
-        page.addView(actionButton("SAVE PROFILE").apply { setOnClickListener { saveProfile() } })
+        profileForm.addView(nameInput); profileForm.addView(urlInput); profileForm.addView(profileInput)
+        profileForm.addView(interestsInput); profileForm.addView(intentInput)
+        profileForm.addView(actionButton("SAVE PROFILE").apply { setOnClickListener { saveProfile() } })
+        page.addView(profileForm)
 
         page.addView(section("YOUR SHORTLIST"))
         page.addView(label("किसी प्रोफाइल को चुनें। उसकी बातचीत नीचे खुलेगी।", 10f, muted))
@@ -199,6 +219,8 @@ class DatingAssistantActivity : Activity() {
         store.edit().putString("profiles", profiles.toString()).apply()
         selectedProfileId = id
         nameInput.text.clear(); urlInput.text.clear(); profileInput.text.clear()
+        profileForm.visibility = View.GONE
+        addProfileButton.text = "ADD NEW PROFILE"
         showStatus("Profile saved • Interest overlap ${interestScore(profile)}%")
         refreshSavedProfiles(); renderConversation()
     }
@@ -285,6 +307,7 @@ class DatingAssistantActivity : Activity() {
             "${profile.optString("platform")}  •  ${profile.optString("name").ifBlank { "Selected profile" }}",
             15f, primary, true
         ))
+        if (profile.optString("bio").isNotBlank()) conversationArea.addView(label(profile.optString("bio"), 11f, muted))
         conversationArea.addView(label("Conversation history • इसी profile के साथ सुरक्षित", 10f, muted))
         if (::activityStatus.isInitialized) activityStatus.text = "Activity: ${profile.optString("activityStatus", "Unknown")}"
         val history = profile.optJSONArray("history") ?: JSONArray()
