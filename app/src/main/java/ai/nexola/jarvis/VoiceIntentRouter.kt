@@ -8,6 +8,7 @@ sealed class VoiceIntent {
     object Weather : VoiceIntent()
     object News : VoiceIntent()
     object SystemCheck : VoiceIntent()
+    data class MapNavigation(val destination: String) : VoiceIntent()
     data class YouTubeSearch(val query: String) : VoiceIntent()
     data class CalendarRead(val range: CalendarReadRange) : VoiceIntent()
     object Silence : VoiceIntent()
@@ -163,6 +164,17 @@ object VoiceIntentRouter {
                 .firstOrNull { containsAlias(t, it) }
             if (alias == null) null else avatar to alias
         }.sortedByDescending { normalize(it.second).length }
+
+        val navigationDestination = sequenceOf(
+            Regex("""(?:मुझे|मुझको|mujhe|mujhko)\s+(.+?)\s+(?:जाना है|jana hai|ले चलो|le chalo)""", ci),
+            Regex("""(?:navigate to|directions to|take me to|route to|go to)\s+(.+)""", ci),
+            Regex("""(?:रास्ता बताओ|रूट बताओ|नेविगेशन शुरू करो|rasta batao|route batao)\s+(.+)""", ci)
+        ).mapNotNull { it.find(raw)?.groupValues?.getOrNull(1)?.trim() }
+            .firstOrNull { it.isNotBlank() }
+            ?.trimEnd(' ', '.', ',', '!', '?', '।')
+        if (!navigationDestination.isNullOrBlank() && navigationDestination.length <= 120) {
+            return VoiceIntent.MapNavigation(navigationDestination)
+        }
 
         val youtubeQuery = Regex(
             """(?:youtube(?:\s+pe)?|यूट्यूब(?:\s+पर)?)\s+(.+?)\s+(?:chalao|चलाओ|search(?:\s+karo)?|खोजो|dikhao|दिखाओ|play|चलाना)""",
