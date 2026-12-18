@@ -28,7 +28,7 @@ object VoiceIntentRouter {
         "(बातचीत बंद करो|बातचीत बंद|बात बंद करो|लाइव वॉइस बंद करो|लाइव वॉइस बंद|live voice बंद|voice बंद करो|बंद हो जा|बंद हो जाओ|बंद हो जाए|चले जाओ|हट जाओ|गायब हो जाओ|stop listening|stop voice|go away|disappear|end session|end conversation|turn off live voice)", ci
     )
     private val characterCallWords = Regex(
-        "(बात करो|से बात|talk to|switch to|call|बुलाओ|बुला दो|आ जाओ|activate|summon|come here)", ci
+        "(बात करो|से बात|talk to|switch to|call|बुलाओ|बुला दो|आ जाओ|activate|summon|come here|बोलो|बोल रही हूँ|बोल रहा हूँ|i am|मैं.*(?:बोल|हूँ))", ci
     )
     private val dismissWords = Regex(
         "^(बस|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|thats all|nothing|कुछ नहीं)$", ci
