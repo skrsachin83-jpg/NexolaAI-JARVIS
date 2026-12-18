@@ -91,6 +91,17 @@ class DatingAssistantActivity : Activity() {
             "Browse in the official app. When you find someone interesting, add only the public details you choose to share below.",
             10f, muted
         ).apply { setPadding(0, dp(6), 0, 0) })
+        val discoveryPlan = actionButton("CREATE SMART DISCOVERY SEARCH PLAN")
+        discoveryPlan.setOnClickListener {
+            val interests = interestsInput.text.toString().trim()
+            val intention = intentInput.text.toString().trim()
+            sendPrompt(
+                "Nexula Dating Finder: For $selectedPlatform, create a practical in-app discovery plan using these interests: $interests. " +
+                    "My intention: $intention. Suggest relevant search words, public hashtags or interest themes and respectful profile filters. " +
+                    "Do not claim to have searched live profiles or verified who is online. Use only official in-app discovery features."
+            )
+        }
+        page.addView(discoveryPlan)
 
         page.addView(section("2  •  SAVE A PROFILE YOU LIKE"))
         nameInput = field("Name or profile handle (optional)")
@@ -215,6 +226,16 @@ class DatingAssistantActivity : Activity() {
                 setOnClickListener { sendPrompt(makePrompt(false, item)) }
             }
             card.addView(draft)
+            val replyDraft = actionButton("DRAFT REPLY FOR THIS PROFILE").apply {
+                setOnClickListener {
+                    if (incomingInput.text.toString().trim().isEmpty()) {
+                        status.text = "ऊपर उनका जवाब पेस्ट करें, फिर यहाँ से reply draft करें।"
+                    } else {
+                        sendPrompt(makePrompt(true, item))
+                    }
+                }
+            }
+            card.addView(replyDraft)
             savedProfiles.addView(card, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(9) })
