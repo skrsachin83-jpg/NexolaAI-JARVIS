@@ -1,25 +1,26 @@
 # Nexula Dating Finder
 
-## What this MVP does
+## Single-screen conversation workspace
 
-- Opens Instagram, Bumble, or Tinder through their public website/app link so the user can browse inside the official platform.
-- Lets the user manually save a profile using only details they choose to provide (name/handle, public profile URL, public bio/interests).
-- Keeps the shortlist locally on the Android device using app-private SharedPreferences.
-- Calculates a simple interest-overlap score from the user's entered interests and the public bio text. This is not a compatibility guarantee, activity indicator, or reply-probability estimate.
-- Tracks a manually updated conversation stage: Saved, Sent manually, or Replied.
-- Sends a profile-aware prompt into Nexula chat to draft a first message or a reply.
+- Platform selector for Instagram, Bumble, and Tinder.
+- Open the official platform or a saved public profile without closing the Dating Finder activity.
+- Save user-selected public profile details locally; switch between saved profiles in the shortlist.
+- Keep a separate conversation ID and local conversation transcript for each profile.
+- Draft a first message or a reply through the existing NexolaAI Worker `/chat` endpoint, displayed in the same Dating Finder screen.
+- Include recent local conversation context in subsequent drafting requests.
+- Copy a draft, open the profile, and manually mark a message as sent.
+- Remove an individual profile and its locally stored conversation.
+- Record an activity indicator only when the user personally sees it in the official app. Bumble is kept as Unknown because it does not expose an online/last-active indicator.
 
-## Explicit limitations
+## Activity and platform boundaries
 
-This MVP does not:
-- scrape or automatically enumerate Instagram/Bumble/Tinder profiles;
-- infer who is online or monitor activity/presence;
-- read private inboxes or receive replies in the background;
-- auto-swipe, follow, like, or send DMs;
-- bypass platform restrictions or use unofficial/private APIs.
-
-The user opens the platform, chooses a profile, and manually sends any drafted message. Platform integrations can only be added where the platform provides and permits an official API and the account is eligible.
+- The app does not automatically detect who is online. Activity labels are user-entered observations, not verified live status.
+- Instagram activity visibility depends on the account's Activity Status settings and platform rules.
+- Tinder may show activity indicators in its own interface; Nexula does not read them.
+- Bumble does not provide an online/last-active status indicator.
+- The feature does not scrape or automatically enumerate profiles, read private inboxes, monitor presence, auto-swipe, follow, like, or send DMs.
+- The user reviews every draft and sends it manually in the official platform.
 
 ## Privacy
 
-Profile details entered into this feature remain in app-private local preferences. The feature does not request platform passwords, session cookies, or access tokens. Users can remove individual shortlist entries from the screen.
+Profile details and the local transcript are stored in app-private SharedPreferences on this Android device. Draft requests use the existing NexolaAI Worker `/chat` endpoint with a separate conversation ID for each saved profile. No platform password, session cookie, or access token is requested or stored. Users can remove individual shortlist entries and their local transcript.
