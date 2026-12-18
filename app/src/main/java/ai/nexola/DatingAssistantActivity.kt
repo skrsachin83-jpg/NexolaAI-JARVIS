@@ -193,7 +193,7 @@ class DatingAssistantActivity : Activity() {
             put("bio", bio); put("myInterests", interestsInput.text.toString().trim())
             put("intent", intentInput.text.toString().trim()); put("stage", "Saved")
             put("activityStatus", "Unknown"); put("conversationId", UUID.randomUUID().toString())
-            put("history", JSONArray()); put("createdAt", System.currentTimeMillis())
+            put("history", JSONArray()); put("latestDraft", ""); put("createdAt", System.currentTimeMillis())
         }
         val profiles = readProfiles(); profiles.put(profile)
         store.edit().putString("profiles", profiles.toString()).apply()
@@ -273,8 +273,14 @@ class DatingAssistantActivity : Activity() {
         if (profile == null) {
             conversationArea.addView(label("बातचीत शुरू करने के लिए shortlist से profile चुनें।", 12f, muted))
             if (::activityStatus.isInitialized) activityStatus.text = "Activity: Unknown"
+            latestDraft = ""
+            if (::draftView.isInitialized) draftView.text = "आपका message draft यहाँ दिखाई देगा।"
+            if (::copyButton.isInitialized) copyButton.isEnabled = false
             return
         }
+        latestDraft = profile.optString("latestDraft")
+        if (::draftView.isInitialized) draftView.text = latestDraft.ifBlank { "आपका message draft यहाँ दिखाई देगा।" }
+        if (::copyButton.isInitialized) copyButton.isEnabled = latestDraft.isNotBlank()
         conversationArea.addView(label(
             "${profile.optString("platform")}  •  ${profile.optString("name").ifBlank { "Selected profile" }}",
             15f, primary, true
@@ -339,9 +345,10 @@ class DatingAssistantActivity : Activity() {
                     showStatus("Draft नहीं बन पाया। Connection जाँचकर फिर कोशिश करें।")
                     return@runOnUiThread
                 }
-                latestDraft = answer.trim(); draftView.text = latestDraft
-                copyButton.isEnabled = latestDraft.isNotBlank()
-                appendHistory(profile, "assistant", latestDraft); persistProfile(profile)
+                latestDraft = answer.trim()
+                profile.put("latestDraft", latestDraft)
+                appendHistory(profile, "assistant", latestDraft)
+                persistProfile(profile)
                 renderConversation()
                 showStatus("Draft तैयार है। Review करें, फिर Copy करके official app में भेजें।")
             }
