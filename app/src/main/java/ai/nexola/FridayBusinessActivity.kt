@@ -612,7 +612,7 @@ class FridayBusinessActivity : Activity() {
         val lower = text.lowercase(Locale.ROOT)
 
         val stockMatch = Regex(
-            """(?:stock|स्टॉक).*?(?:product\\s*)?(?:id|sku|आईडी)\\s*[:#]?\\s*([A-Za-z0-9_-]{1,80}).*?(?:to|कर\\s*दो|रखो|में)\\s*(\\d{1,6})""",
+            """(?:stock|स्टॉक).*?(?:product\s*)?(?:id|sku|आईडी)\s*[:#]?\s*([A-Za-z0-9_-]{1,80}).*?(?:to|कर\s*दो|रखो|में)\s*(\d{1,6})""",
             RegexOption.IGNORE_CASE
         ).find(text)
         if (stockMatch != null) {
@@ -623,20 +623,20 @@ class FridayBusinessActivity : Activity() {
         }
 
         val namedStockMatch = Regex(
-            """^(?:friday[, ]*)?(?:stock\\s+)?(.+?)\\s+(?:का\\s+)?(?:stock\\s*)?(?:to|कर\\s*दो|रखो|में)\\s*(\\d{1,6})$""",
+            """^(?:friday[, ]*)?(?:stock\s+)?(.+?)\s+(?:का\s+)?(?:stock\s*)?(?:(?:to|में)\s*(\d{1,6})|(\d{1,6})\s*(?:कर\s*दो|रखो))$""",
             RegexOption.IGNORE_CASE
         ).find(text)
         if (namedStockMatch != null) {
             val name = namedStockMatch.groupValues[1].trim()
                 .removePrefix("product ").removePrefix("प्रोडक्ट ")
-            val quantity = namedStockMatch.groupValues[2].toIntOrNull() ?: return false
+            val quantity = (namedStockMatch.groupValues[2].ifBlank { namedStockMatch.groupValues[3] }).toIntOrNull() ?: return false
             if (name.isBlank() || name.length > 100) return false
             resolveProductNameForStock(name, quantity)
             return true
         }
 
         val orderMatch = Regex(
-            """(?:order|ऑर्डर)\\s*(?:id|आईडी)?\\s*[:#]?\\s*(\\d{1,10}).*?(confirmed|confirm|shipped|ship|delivered|deliver|cancelled|cancel|new|कन्फर्म|भेज|डिलीवर|रद्द)""",
+            """(?:order|ऑर्डर)\s*(?:id|आईडी)?\s*[:#]?\s*(\d{1,10}).*?(confirmed|confirm|shipped|ship|delivered|deliver|cancelled|cancel|new|कन्फर्म|भेज|डिलीवर|रद्द)""",
             RegexOption.IGNORE_CASE
         ).find(text)
         if (orderMatch != null) {
@@ -658,7 +658,7 @@ class FridayBusinessActivity : Activity() {
         }
 
         val deleteMatch = Regex(
-            """(?:delete|remove|हटा|मिटा)\\s+(?:product|प्रोडक्ट)?\\s*(?:id|sku|आईडी)?\\s*[:#]?\\s*([A-Za-z0-9_-]{1,80})""",
+            """(?:delete|remove|हटा|मिटा)\s+(?:product|प्रोडक्ट)?\s*(?:id|sku|आईडी)?\s*[:#]?\s*([A-Za-z0-9_-]{1,80})""",
             RegexOption.IGNORE_CASE
         ).find(text)
         if (deleteMatch != null) {
