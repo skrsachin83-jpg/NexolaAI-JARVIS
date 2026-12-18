@@ -27,8 +27,8 @@ import java.util.UUID
 /**
  * Friday's SANDAR COLLECTION business workspace.
  *
- * Voice capture and prompt hand-off are active. Live store operations are
- * intentionally disabled until the authenticated Worker route is integrated.
+ * Voice capture supports explicit, structured business intents. All writes
+ * still require owner authentication and a final on-screen confirmation.
  */
 class FridayBusinessActivity : Activity() {
 
@@ -187,7 +187,7 @@ class FridayBusinessActivity : Activity() {
             "• AI listing copy और SEO draft बनाता है; Price, SKU, Stock, Size और Color आपको verify करने होंगे।\n" +
                 "• Product, Stock और Order changes केवल Preview और आपकी final confirmation के बाद भेजे जाते हैं।\n" +
                 "• Product हटाना अभी reversible soft-delete/hide है; permanent deletion उपलब्ध नहीं।\n" +
-                "• Voice input अभी speech-to-text है; बोले गए commands का direct auto-execution अगला चरण है।\n" +
+                "• Voice से exact Product ID/SKU का stock, Order ID status और listing editor खोला जा सकता है; final confirmation जरूरी है।\n" +
                 "• Phone gallery photo upload, sales analytics और customer CRUD के लिए website API विस्तार बाकी है।",
             11f, muted
         ).apply { setPadding(0, 0, 0, dp(10)) })
@@ -256,7 +256,7 @@ class FridayBusinessActivity : Activity() {
     }
 
 
-    private fun showProductEditor() {
+    private fun showProductEditor(prefillName: String = "") {
         if (sessionStore.read().isNullOrBlank()) {
             Toast.makeText(this, "पहले Secure Store Login करें।", Toast.LENGTH_SHORT).show()
             return
@@ -283,7 +283,7 @@ class FridayBusinessActivity : Activity() {
         }
         val id = addField("Existing Product ID (नया product हो तो खाली)")
         val sku = addField("SKU (optional)")
-        val name = addField("Product Name / Title *")
+        val name = addField("Product Name / Title *").apply { if (prefillName.isNotBlank()) setText(prefillName) }
         val price = addField("Selling Price ₹ *", type = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val category = addField("Category")
         val size = addField("Available Sizes (जैसे S, M, L, XL)")
@@ -594,8 +594,86 @@ class FridayBusinessActivity : Activity() {
             commandInput.setText(spoken)
             commandInput.setSelection(commandInput.text.length)
             pendingCommand = "VOICE"
-            status.text = "आपकी voice command text में बदल गई है। अब उसे जाँचकर Friday को भेजें।"
+            if (!handleRecognizedBusinessCommand(spoken)) {
+                status.text = "कमांड पहचानी गई। यह अभी सामान्य अनुरोध है—Friday Chat में भेजने से पहले जाँचें।"
+            }
         }
+    }
+
+
+    /**
+     * Parses only explicit, unambiguous business commands. Every write still
+     * passes through showWriteConfirmation(), which requires a second tap.
+     * Product-name matching is intentionally not guessed: use an exact ID/SKU.
+     */
+    private fun handleRecognizedBusinessCommand(raw: String): Boolean {
+        val text = raw.trim()
+        val lower = text.lowercase(Locale.ROOT)
+
+        val stockMatch = Regex(
+            """(?:stock|स्टॉक).*?(?:product\s*)?(?:id|sku|आईडी)\s*[:#]?\s*([A-Za-z0-9_-]{1,80}).*?(?:to|कर\s*दो|रखो|में)\s*(\d{1,6})""",
+            RegexOption.IGNORE_CASE
+        ).find(text)
+        if (stockMatch != null) {
+            val key = stockMatch.groupValues[1]
+            val quantity = stockMatch.groupValues[2].toIntOrNull() ?: return false
+            val payload = JSONObject().put("stock", quantity)
+            if (key.toIntOrNull() != null) payload.put("id", key.toInt()) else payload.put("sku", key)
+            status.text = "Voice command समझी: Product $key का stock $quantity।"
+            showWriteConfirmation("Product $key का stock $quantity किया जाएगा। 0 का अर्थ Sold Out है।",
+                payload, "/business/v1/stock", "Stock")
+            return true
+        }
+
+        val orderMatch = Regex(
+            """(?:order|ऑर्डर)\s*(?:id|आईडी)?\s*[:#]?\s*(\d{1,10}).*?(confirmed|confirm|shipped|ship|delivered|deliver|cancelled|cancel|new|कन्फर्म|भेज|डिलीवर|रद्द)""",
+            RegexOption.IGNORE_CASE
+        ).find(text)
+        if (orderMatch != null) {
+            val id = orderMatch.groupValues[1].toIntOrNull() ?: return false
+            val word = orderMatch.groupValues[2].lowercase(Locale.ROOT)
+            val next = when (word) {
+                "confirm", "confirmed", "कन्फर्म" -> "confirmed"
+                "ship", "shipped", "भेज" -> "shipped"
+                "deliver", "delivered", "डिलीवर" -> "delivered"
+                "cancel", "cancelled", "रद्द" -> "cancelled"
+                "new" -> "new"
+                else -> return false
+            }
+            val payload = JSONObject().put("id", id).put("order_status", next)
+            status.text = "Voice command समझी: Order #$id → $next।"
+            showWriteConfirmation("Order #$id का status '$next' होगा।",
+                payload, "/business/v1/order_status", "Order")
+            return true
+        }
+
+        val deleteMatch = Regex(
+            """(?:delete|remove|हटा|मिटा)\s+(?:product|प्रोडक्ट)?\s*(?:id|sku|आईडी)?\s*[:#]?\s*([A-Za-z0-9_-]{1,80})""",
+            RegexOption.IGNORE_CASE
+        ).find(text)
+        if (deleteMatch != null) {
+            val key = deleteMatch.groupValues[1]
+            val payload = JSONObject()
+            if (key.toIntOrNull() != null) payload.put("id", key.toInt()) else payload.put("sku", key)
+            status.text = "Voice command समझी: Product $key को वेबसाइट से hide करना।"
+            showWriteConfirmation("Product $key वेबसाइट से hide होगा। यह reversible soft-delete है; permanent deletion नहीं।",
+                payload, "/business/v1/delete", "Product Hide")
+            return true
+        }
+
+        if (lower.contains("listing") || lower.contains("लिस्टिंग") ||
+            lower.contains("नया product") || lower.contains("नया प्रोडक्ट")) {
+            val name = text
+                .replace(Regex("(?i)^(please\\s+)?(make|create|add|new product|listing)\\s*"), "")
+                .replace(Regex("(?i)^(product\\s+)?listing\\s*(for)?\\s*"), "")
+                .replace(Regex("^(नया\\s+)?(प्रोडक्ट|product)?\\s*(की|का)?\\s*(लिस्टिंग|बनाओ|बना दो)\\s*"), "")
+                .trim()
+            status.text = "Voice command समझी: नई Product Listing का editor खोल रहा हूँ।"
+            showProductEditor(name)
+            return true
+        }
+
+        return false
     }
 
     private fun sendToChat(command: String, kind: String) {
