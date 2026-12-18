@@ -2,12 +2,11 @@ package ai.nexola.jarvis
 
 enum class ActionOutcome { SUCCEEDED, FAILED, CANCELLED, BLOCKED }
 
+/** Metadata-only record. Never stores prompts, message bodies, credentials, or action arguments. */
 data class ActionRecord(
     val toolId: ToolId,
     val outcome: ActionOutcome,
-    val atEpochMillis: Long,
-    /** Short status only; never store prompts, message bodies, credentials, or arguments. */
-    val summary: String
+    val atEpochMillis: Long
 )
 
 class ActionHistory(private val capacity: Int = 100) {
@@ -17,7 +16,7 @@ class ActionHistory(private val capacity: Int = 100) {
 
     @Synchronized
     fun append(record: ActionRecord) {
-        records += record.copy(summary = record.summary.take(120))
+        records += record
         while (records.size > capacity) records.removeAt(0)
     }
 
