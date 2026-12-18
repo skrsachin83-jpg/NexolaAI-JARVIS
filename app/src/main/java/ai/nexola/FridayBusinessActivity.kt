@@ -20,6 +20,7 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
+import android.net.Uri
 import java.util.concurrent.Executors
 import java.util.Locale
 import java.util.UUID
@@ -602,9 +603,9 @@ class FridayBusinessActivity : Activity() {
 
 
     /**
-     * Parses only explicit, unambiguous business commands. Every write still
-     * passes through showWriteConfirmation(), which requires a second tap.
-     * Product-name matching is intentionally not guessed: use an exact ID/SKU.
+     * Parses explicit business commands. Name-based stock changes first query
+     * the authenticated product API and require an exact normalized name match.
+     * Every write still requires the existing final confirmation dialog.
      */
     private fun handleRecognizedBusinessCommand(raw: String): Boolean {
         val text = raw.trim()
@@ -617,11 +618,20 @@ class FridayBusinessActivity : Activity() {
         if (stockMatch != null) {
             val key = stockMatch.groupValues[1]
             val quantity = stockMatch.groupValues[2].toIntOrNull() ?: return false
-            val payload = JSONObject().put("stock", quantity)
-            if (key.toIntOrNull() != null) payload.put("id", key.toInt()) else payload.put("sku", key)
-            status.text = "Voice command समझी: Product $key का stock $quantity।"
-            showWriteConfirmation("Product $key का stock $quantity किया जाएगा। 0 का अर्थ Sold Out है।",
-                payload, "/business/v1/stock", "Stock")
+            proposeStockChange(key, quantity)
+            return true
+        }
+
+        val namedStockMatch = Regex(
+            """^(?:friday[, ]*)?(?:stock\s+)?(.+?)\s+(?:(?:का|ka)\s+)?(?:stock\s*)?(?:(?:to|में)\s*(\d{1,6})|(\d{1,6})\s*(?:(?:कर|kar)\s*दो|do|रखो|rakh\s*do))$""",
+            RegexOption.IGNORE_CASE
+        ).find(text)
+        if (namedStockMatch != null) {
+            val name = namedStockMatch.groupValues[1].trim()
+                .removePrefix("product ").removePrefix("प्रोडक्ट ")
+            val quantity = (namedStockMatch.groupValues[2].ifBlank { namedStockMatch.groupValues[3] }).toIntOrNull() ?: return false
+            if (name.isBlank() || name.length > 100) return false
+            resolveProductNameForStock(name, quantity)
             return true
         }
 
@@ -642,7 +652,7 @@ class FridayBusinessActivity : Activity() {
             }
             val payload = JSONObject().put("id", id).put("order_status", next)
             status.text = "Voice command समझी: Order #$id → $next।"
-            showWriteConfirmation("Order #$id का status '$next' होगा।",
+            showWriteConfirmation("Order #$id का status '$next' होगा.",
                 payload, "/business/v1/order_status", "Order")
             return true
         }
@@ -674,6 +684,113 @@ class FridayBusinessActivity : Activity() {
         }
 
         return false
+    }
+
+    private fun proposeStockChange(key: String, quantity: Int) {
+        val payload = JSONObject().put("stock", quantity)
+        if (key.toIntOrNull() != null) payload.put("id", key.toInt()) else payload.put("sku", key)
+        status.text = "Product $key का stock $quantity प्रस्तावित है।"
+        showWriteConfirmation("Product $key का stock $quantity किया जाएगा। 0 का अर्थ Sold Out है।",
+            payload, "/business/v1/stock", "Stock")
+    }
+
+    private fun resolveProductNameForStock(name: String, quantity: Int) {
+        val token = sessionStore.read()
+        if (token.isNullOrBlank()) {
+            Toast.makeText(this, "पहले Secure Store Login करें।", Toast.LENGTH_SHORT).show()
+            return
+        }
+        status.text = "‘$name’ नाम का Product वेबसाइट पर खोजा जा रहा है..."
+        io.execute {
+            try {
+                val path = "/business/v1/products?page=1&per=100&q=" + Uri.encode(name)
+                val (code, response) = requestWorker(path, "GET", null, token)
+                val products = extractProducts(response)
+                val exact = products.filter {
+                    normalizeProductName(it.optString("name")) == normalizeProductName(name)
+                }
+                runOnUiThread {
+                    when {
+                        code == 401 || code == 403 -> {
+                            sessionStore.clear()
+                            status.text = "SESSION EXPIRED • फिर से Secure Store Login करें।"
+                        }
+                        code !in 200..299 -> {
+                            status.text = "Product search असफल • " + response.optString("error", "HTTP $code")
+                        }
+                        exact.isEmpty() -> {
+                            status.text = "‘$name’ का exact नाम वाला Product नहीं मिला। कोई बदलाव नहीं किया गया।"
+                            resultView.text = "Search result में exact name match नहीं मिला। सही नाम बोलें या Product ID/SKU इस्तेमाल करें।"
+                        }
+                        exact.size == 1 -> {
+                            val product = exact.first()
+                            val key = product.optString("id").ifBlank { product.optString("sku") }
+                            if (key.isBlank()) {
+                                status.text = "Product मिला, लेकिन API ने ID/SKU नहीं दिया। कोई बदलाव नहीं किया।"
+                            } else {
+                                val display = product.optString("name", name)
+                                val payload = JSONObject().put("stock", quantity)
+                                if (product.optString("id").isNotBlank()) payload.put("id", product.optInt("id"))
+                                else payload.put("sku", product.optString("sku"))
+                                status.text = "Exact Product मिला: $display"
+                                showWriteConfirmation(
+                                    "‘$display’ (ID/SKU: $key) का stock $quantity किया जाएगा। 0 = Sold Out।",
+                                    payload, "/business/v1/stock", "Stock"
+                                )
+                            }
+                        }
+                        else -> showProductNameChoices(exact, name, quantity)
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread { status.text = "Product search असफल • " + (error.message ?: "Network error") }
+            }
+        }
+    }
+
+    private fun extractProducts(response: JSONObject): List<JSONObject> {
+        val candidates = listOf("products", "data", "items")
+        for (key in candidates) {
+            val value = response.opt(key)
+            if (value is JSONArray) {
+                return (0 until value.length()).mapNotNull { value.optJSONObject(it) }
+            }
+            if (value is JSONObject) {
+                val nested = value.optJSONArray("products") ?: value.optJSONArray("items")
+                if (nested != null) return (0 until nested.length()).mapNotNull { nested.optJSONObject(it) }
+            }
+        }
+        return emptyList()
+    }
+
+    private fun normalizeProductName(value: String): String =
+        value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
+
+    private fun showProductNameChoices(products: List<JSONObject>, spokenName: String, quantity: Int) {
+        val labels = products.map { product ->
+            val id = product.optString("id").ifBlank { product.optString("sku", "ID unavailable") }
+            product.optString("name", spokenName) + " • " + id
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("एक से अधिक समान नाम वाले Products मिले")
+            .setItems(labels) { _, which ->
+                val product = products[which]
+                val id = product.optString("id")
+                val sku = product.optString("sku")
+                val key = id.ifBlank { sku }
+                if (key.isBlank()) {
+                    status.text = "चुने गए Product की ID/SKU उपलब्ध नहीं। कोई बदलाव नहीं किया।"
+                    return@setItems
+                }
+                val payload = JSONObject().put("stock", quantity)
+                if (id.isNotBlank()) payload.put("id", id.toIntOrNull() ?: -1) else payload.put("sku", sku)
+                showWriteConfirmation(
+                    "‘${product.optString("name", spokenName)}’ (ID/SKU: $key) का stock $quantity किया जाएगा।",
+                    payload, "/business/v1/stock", "Stock"
+                )
+            }
+            .setNegativeButton("रद्द करें", null)
+            .show()
     }
 
     private fun sendToChat(command: String, kind: String) {
