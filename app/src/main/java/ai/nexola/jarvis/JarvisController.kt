@@ -141,9 +141,6 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         onCallEvent(CallEvent(requested, CallSource.BUTTON))
 
     fun onCallEvent(event: CallEvent) {
-        if (event.source == CallSource.VOICE_NAME &&
-            !OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)
-        ) return
         start()
         avatar = event.avatarId
         main.removeCallbacks(timeout)
@@ -155,8 +152,9 @@ class JarvisController(context: Context, private val host: JarvisHost) {
             OrbStateHolder.setState(OrbState.SPEAKING)
         }, {
             OrbStateHolder.setLevel(0f)
-            OrbStateHolder.setState(OrbState.IDLE)
-            overlay.hide(OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+            OrbStateHolder.setState(OrbState.LISTENING)
+            host.startListening()
+            main.postDelayed(timeout, 9_000L)
         })
     }
 
@@ -305,7 +303,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
 
     // ---------- helpers ----------
 
-    private fun say(text: String, mood: OrbMood, holo: HoloData? = null, follow: Boolean = true) {
+    private fun say(text: String, mood: OrbMood, holo: HoloData? = null, follow: Boolean = false) {
         main.removeCallbacks(timeout)
         OrbStateHolder.setMood(mood)
         if (holo != null) OrbStateHolder.postHolo(holo)
@@ -318,8 +316,8 @@ class JarvisController(context: Context, private val host: JarvisHost) {
                 host.startListening()
                 main.postDelayed(timeout, 9000)
             } else {
-                OrbStateHolder.setState(OrbState.IDLE)
-                overlay.hide(OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+                // Keep the called reactor visible briefly after the spoken result, without reopening the mic.
+                OrbStateHolder.setState(OrbState.SPEAKING)
                 main.postDelayed(timeout, OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
             }
         })
