@@ -308,7 +308,7 @@ class DatingAssistantActivity : Activity() {
         if (profile.optString("platform") == "Bumble" && value != "Unknown") {
             showStatus("Bumble online/last-active status नहीं दिखाता; इसे Unknown ही रखें।"); return
         }
-        profile.put("activityStatus", value); persistProfiles(); renderConversation()
+        profile.put("activityStatus", value); persistProfile(profile); renderConversation()
         showStatus("Activity note saved: $value (आपके द्वारा देखा गया)")
     }
 
@@ -316,7 +316,7 @@ class DatingAssistantActivity : Activity() {
         val incoming = replyInput.text.toString().trim()
         if (incoming.isEmpty()) { showStatus("पहले सामने वाले का नया message paste करें।"); return }
         val profile = selectedProfile() ?: run { showStatus("पहले shortlist से profile चुनें।"); return }
-        appendHistory(profile, "user", incoming); persistProfiles()
+        appendHistory(profile, "user", incoming); persistProfile(profile)
         replyInput.text.clear(); renderConversation()
         requestDraft(true, incoming)
     }
@@ -341,7 +341,7 @@ class DatingAssistantActivity : Activity() {
                 }
                 latestDraft = answer.trim(); draftView.text = latestDraft
                 copyButton.isEnabled = latestDraft.isNotBlank()
-                appendHistory(profile, "assistant", latestDraft); persistProfiles()
+                appendHistory(profile, "assistant", latestDraft); persistProfile(profile)
                 renderConversation()
                 showStatus("Draft तैयार है। Review करें, फिर Copy करके official app में भेजें।")
             }
@@ -393,6 +393,15 @@ class DatingAssistantActivity : Activity() {
             append("Style: $selectedMode. Task: $task. ")
             append("Chosen public profile details: ${profile.optString("name")}. ${profile.optString("bio")}. ")
             append("My interests: ${profile.optString("myInterests")}. Intention: ${profile.optString("intent")}. ")
+            val history = profile.optJSONArray("history") ?: JSONArray()
+            if (history.length() > 0) {
+                append("Recent conversation context: ")
+                for (i in maxOf(0, history.length() - 10) until history.length()) {
+                    val entry = history.optJSONObject(i) ?: continue
+                    append(if (entry.optString("role") == "user") "Me: " else "You: ")
+                    append(entry.optString("text")).append(" | ")
+                }
+            }
             if (incoming.isNotBlank()) append("Their latest message: $incoming. ")
             append("Write 1-2 short natural Hinglish lines, connected to the profile or their message. ")
             append("Ask at most one genuine follow-up question. No fake claims, pressure, or pickup clichés. ")
@@ -407,8 +416,17 @@ class DatingAssistantActivity : Activity() {
         profile.put("history", history)
     }
 
-    private fun persistProfiles() {
-        store.edit().putString("profiles", readProfiles().toString()).apply()
+    private fun persistProfile(profile: JSONObject) {
+        val profiles = readProfiles()
+        val id = profile.optString("id")
+        for (i in 0 until profiles.length()) {
+            val current = profiles.optJSONObject(i) ?: continue
+            if (current.optString("id") == id) {
+                profiles.put(i, profile)
+                store.edit().putString("profiles", profiles.toString()).apply()
+                return
+            }
+        }
     }
 
     private fun copyLatestDraft() {
