@@ -166,7 +166,7 @@ object VoiceIntentRouter {
         }.sortedByDescending { normalize(it.second).length }
 
         val navigationDestination = sequenceOf(
-            Regex("""(?:मुझे|मुझको|mujhe|mujhko)\s+(.+?)\s+(?:जाना है|jana hai|ले चलो|le chalo)""", ci),
+            Regex("""(?:मुझे|मुझको|मेरे को|मेरेको|mujhe|mujhko|mere ko|mereko)\s+(.+?)\s+(?:जाना है|jana hai|ले चलो|le chalo)""", ci),
             Regex("""(?:navigate to|directions to|take me to|route to|go to)\s+(.+)""", ci),
             Regex("""(?:रास्ता बताओ|रूट बताओ|नेविगेशन शुरू करो|rasta batao|route batao)\s+(.+)""", ci)
         ).mapNotNull { it.find(raw)?.groupValues?.getOrNull(1)?.trim() }
