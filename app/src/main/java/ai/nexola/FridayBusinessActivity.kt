@@ -1,6 +1,7 @@
 package ai.nexola
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -16,10 +17,12 @@ import android.widget.TextView
 import android.widget.Toast
 import android.text.InputType
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 import java.util.Locale
+import java.util.UUID
 
 /**
  * Friday's SANDAR COLLECTION business workspace.
@@ -106,6 +109,18 @@ class FridayBusinessActivity : Activity() {
         val loadOrders = actionButton("वेबसाइट से Orders पढ़ें")
         loadOrders.setOnClickListener { loadStoreData("/business/v1/orders?page=1&per=10", "Orders") }
         page.addView(loadOrders)
+        val listing = actionButton("AI SEO Listing बनाएँ / Product सेव करें")
+        listing.setOnClickListener { showProductEditor() }
+        page.addView(listing)
+        val stockAction = actionButton("Product Stock बदलें • 0 = Sold Out")
+        stockAction.setOnClickListener { showStockEditor() }
+        page.addView(stockAction)
+        val orderAction = actionButton("Order Status बदलें")
+        orderAction.setOnClickListener { showOrderStatusEditor() }
+        page.addView(orderAction)
+        val deleteAction = actionButton("Product वेबसाइट से हटाएँ")
+        deleteAction.setOnClickListener { showDeleteEditor() }
+        page.addView(deleteAction)
         val disconnect = actionButton("Business Session हटाएँ")
         disconnect.setOnClickListener {
             sessionStore.clear()
@@ -169,10 +184,11 @@ class FridayBusinessActivity : Activity() {
 
         page.addView(section("CURRENT LIMITS"))
         page.addView(label(
-            "• इस स्क्रीन से अभी products, stock या orders में कोई बदलाव नहीं होता।\n" +
-                "• Voice input केवल आपकी बोली को text में बदलता है।\n" +
-                "• Friday Chat में request का draft/analysis देगा; live API response के बिना success नहीं बताएगा।\n" +
-                "• Website API में sales analytics और image upload endpoint उपलब्ध नहीं हैं।",
+            "• AI listing copy और SEO draft बनाता है; Price, SKU, Stock, Size और Color आपको verify करने होंगे।\n" +
+                "• Product, Stock और Order changes केवल Preview और आपकी final confirmation के बाद भेजे जाते हैं।\n" +
+                "• Product हटाना अभी reversible soft-delete/hide है; permanent deletion उपलब्ध नहीं।\n" +
+                "• Voice input अभी speech-to-text है; बोले गए commands का direct auto-execution अगला चरण है।\n" +
+                "• Phone gallery photo upload, sales analytics और customer CRUD के लिए website API विस्तार बाकी है।",
             11f, muted
         ).apply { setPadding(0, 0, 0, dp(10)) })
 
@@ -237,6 +253,282 @@ class FridayBusinessActivity : Activity() {
                 runOnUiThread { status.text = "$label पढ़ना असफल • " + (error.message ?: "Network error") }
             }
         }
+    }
+
+
+    private fun showProductEditor() {
+        if (sessionStore.read().isNullOrBlank()) {
+            Toast.makeText(this, "पहले Secure Store Login करें।", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val scroll = ScrollView(this).apply { addView(form) }
+        fun addField(hintText: String, lines: Int = 1, type: Int = InputType.TYPE_CLASS_TEXT): EditText {
+            val edit = EditText(this).apply {
+                hint = hintText
+                inputType = type
+                textSize = 13f
+                setTextColor(primary)
+                setHintTextColor(muted)
+                minLines = lines
+                maxLines = if (lines == 1) 1 else 5
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = rounded(panel)
+            }
+            form.addView(edit, match().apply { topMargin = dp(5) })
+            return edit
+        }
+        val id = addField("Existing Product ID (नया product हो तो खाली)")
+        val sku = addField("SKU (optional)")
+        val name = addField("Product Name / Title *")
+        val price = addField("Selling Price ₹ *", type = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val category = addField("Category")
+        val size = addField("Available Sizes (जैसे S, M, L, XL)")
+        val color = addField("Color")
+        val oldPrice = addField("MRP / Original Price ₹ (optional)", type = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val stock = addField("Stock Quantity", type = InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
+        val short = addField("Short Description", 2)
+        val description = addField("Full Product Description", 4)
+        val seoTitle = addField("SEO Title")
+        val seoDescription = addField("SEO Meta Description", 3)
+        val imageUrl = addField("Product Image URL(s) — हर URL अलग line में; phone photo upload अभी pending", 3)
+        val generate = Button(this).apply {
+            text = "AI से Product Copy + SEO तैयार करें"
+            isAllCaps = false
+            setOnClickListener {
+                val productName = name.text.toString().trim()
+                if (productName.isBlank()) {
+                    Toast.makeText(this@FridayBusinessActivity, "पहले Product Name लिखें।", Toast.LENGTH_SHORT).show()
+                } else {
+                    generateSeoDraft(productName, category.text.toString(), short.text.toString(), description.text.toString()) { draft ->
+                        name.setText(draft.optString("product_title", productName))
+                        short.setText(draft.optString("short_description", short.text.toString()))
+                        description.setText(draft.optString("description", description.text.toString()))
+                        seoTitle.setText(draft.optString("seo_title"))
+                        seoDescription.setText(draft.optString("seo_description"))
+                        resultView.text = "AI listing draft तैयार है। सेव करने से पहले सभी तथ्य, कीमत और स्टॉक जाँचें।"
+                    }
+                }
+            }
+        }
+        form.addView(generate, match().apply { topMargin = dp(8) })
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Product Listing + SEO")
+            .setView(scroll)
+            .setNegativeButton("रद्द करें", null)
+            .setPositiveButton("Preview", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val productName = name.text.toString().trim()
+                val amount = price.text.toString().toDoubleOrNull()
+                val quantity = stock.text.toString().toIntOrNull()
+                if (productName.isBlank() || amount == null || amount <= 0 || quantity == null || quantity < 0) {
+                    Toast.makeText(this, "Product Name, सही Price और Stock भरें।", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                val payload = JSONObject()
+                    .put("name", productName)
+                    .put("price", amount)
+                    .put("category", category.text.toString().trim())
+                    .put("size", size.text.toString().trim())
+                    .put("color", color.text.toString().trim())
+                    .put("stock", quantity)
+                    .put("short_description", short.text.toString().trim())
+                    .put("description", description.text.toString().trim())
+                    .put("seo_title", seoTitle.text.toString().trim())
+                    .put("seo_description", seoDescription.text.toString().trim())
+                val productId = id.text.toString().trim()
+                val productSku = sku.text.toString().trim()
+                if (productId.isNotBlank()) payload.put("id", productId.toIntOrNull() ?: -1)
+                if (productSku.isNotBlank()) payload.put("sku", productSku)
+                val mrp = oldPrice.text.toString().toDoubleOrNull()
+                if (mrp != null && mrp > 0) payload.put("old_price", mrp)
+                val photos = imageUrl.text.toString().lineSequence().map { it.trim() }.filter { it.isNotBlank() }.take(5).toList()
+                if (photos.isNotEmpty()) payload.put("images", JSONArray(photos))
+                dialog.dismiss()
+                showWriteConfirmation(
+                    "यह Product Listing वेबसाइट पर " + (if (productId.isBlank() && productSku.isBlank()) "बनाई" else "अपडेट") + " होगी।",
+                    payload,
+                    "/business/v1/product",
+                    "Product"
+                )
+            }
+        }
+        dialog.show()
+    }
+
+    private fun generateSeoDraft(
+        productName: String,
+        category: String,
+        shortDescription: String,
+        description: String,
+        onReady: (JSONObject) -> Unit
+    ) {
+        resultView.text = "AI Product Copy और SEO तैयार कर रहा है..."
+        val system = "You are a professional Indian ecommerce product copywriter and SEO specialist for SANDAR COLLECTION. " +
+            "Never invent price, fabric, material, brand, size, color, warranty, origin or other product facts. " +
+            "Use only the supplied facts. Return ONLY valid JSON with keys product_title, short_description, description, seo_title, seo_description. " +
+            "Write natural, search-friendly copy; avoid keyword stuffing and unsupported claims."
+        val prompt = "Create polished ecommerce copy and SEO metadata. Name: " + productName +
+            ". Category: " + category + ". Known short details: " + shortDescription + ". Known details: " + description +
+            ". If facts are missing, keep wording neutral and do not fabricate them."
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", system))
+            .put(JSONObject().put("role", "user").put("content", prompt))
+        val body = JSONObject()
+            .put("userId", "friday-business")
+            .put("conversationId", UUID.randomUUID().toString())
+            .put("message", prompt)
+            .put("messages", messages)
+        io.execute {
+            try {
+                val (code, response) = requestWorker("/chat", "POST", body, null)
+                val raw = response.optString("reply").ifBlank { response.optString("response") }
+                val start = raw.indexOf('{')
+                val end = raw.lastIndexOf('}')
+                val cleaned = if (start >= 0 && end > start) raw.substring(start, end + 1) else ""
+                val draft = if (code in 200..299 && cleaned.isNotBlank()) JSONObject(cleaned) else null
+                runOnUiThread {
+                    if (draft != null) onReady(draft)
+                    else {
+                        resultView.text = "AI SEO draft नहीं बना: " + response.optString("error").ifBlank { raw.take(300) }
+                        Toast.makeText(this, "AI response को JSON listing में parse नहीं किया जा सका।", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread { resultView.text = "AI listing failed: " + (error.message ?: "Network error") }
+            }
+        }
+    }
+
+    private fun showStockEditor() {
+        showTwoFieldDialog("Stock Update", "Product ID या SKU", "New Stock Quantity (0 = Sold Out)") { key, value ->
+            val quantity = value.toIntOrNull()
+            if (quantity == null || quantity < 0) {
+                Toast.makeText(this, "Stock 0 या उससे अधिक होना चाहिए।", Toast.LENGTH_SHORT).show()
+            } else {
+                val payload = JSONObject().put("stock", quantity)
+                if (key.toIntOrNull() != null) payload.put("id", key.toInt()) else payload.put("sku", key)
+                showWriteConfirmation("Stock को " + quantity + " किया जाएगा।", payload, "/business/v1/stock", "Stock")
+            }
+        }
+    }
+
+    private fun showOrderStatusEditor() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), 0) }
+        val idInput = EditText(this).apply { hint = "Order ID"; setTextColor(primary); setHintTextColor(muted) }
+        val statuses = arrayOf("confirmed", "shipped", "delivered", "cancelled", "new")
+        val statusInput = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@FridayBusinessActivity, android.R.layout.simple_spinner_dropdown_item, statuses)
+        }
+        box.addView(idInput, match())
+        box.addView(statusInput, match())
+        AlertDialog.Builder(this).setTitle("Order Status बदलें").setView(box)
+            .setNegativeButton("रद्द करें", null)
+            .setPositiveButton("Preview") { _, _ ->
+                val orderId = idInput.text.toString().toIntOrNull()
+                if (orderId == null || orderId <= 0) {
+                    Toast.makeText(this, "सही Order ID भरें।", Toast.LENGTH_LONG).show()
+                } else {
+                    val next = statuses[statusInput.selectedItemPosition]
+                    val payload = JSONObject().put("id", orderId).put("order_status", next)
+                    showWriteConfirmation("Order #" + orderId + " का status '" + next + "' होगा।", payload, "/business/v1/order_status", "Order")
+                }
+            }.show()
+    }
+
+    private fun showDeleteEditor() {
+        showInputDialog("Product ID या SKU जिसे वेबसाइट से हटाना है") { key ->
+            val payload = JSONObject()
+            if (key.toIntOrNull() != null) payload.put("id", key.toInt()) else payload.put("sku", key)
+            showWriteConfirmation(
+                "Product " + key + " वेबसाइट से छिपाया जाएगा (soft delete)। Permanent database deletion नहीं होगी।",
+                payload,
+                "/business/v1/delete",
+                "Delete"
+            )
+        }
+    }
+
+    private fun showInputDialog(hintText: String, onValue: (String) -> Unit) {
+        val input = EditText(this).apply { hint = hintText; setTextColor(primary); setHintTextColor(muted) }
+        AlertDialog.Builder(this).setTitle("Product पहचानें").setView(input)
+            .setNegativeButton("रद्द करें", null)
+            .setPositiveButton("आगे बढ़ें") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotBlank()) onValue(value)
+                else Toast.makeText(this, "ID या SKU जरूरी है।", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun showTwoFieldDialog(
+        titleText: String,
+        firstHint: String,
+        secondHint: String,
+        onValues: (String, String) -> Unit
+    ) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), 0) }
+        val first = EditText(this).apply { hint = firstHint; setTextColor(primary); setHintTextColor(muted) }
+        val second = EditText(this).apply {
+            hint = secondHint
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setTextColor(primary)
+            setHintTextColor(muted)
+        }
+        box.addView(first, match())
+        box.addView(second, match())
+        AlertDialog.Builder(this).setTitle(titleText).setView(box)
+            .setNegativeButton("रद्द करें", null)
+            .setPositiveButton("Preview") { _, _ ->
+                val key = first.text.toString().trim()
+                val value = second.text.toString().trim()
+                if (key.isNotBlank() && value.isNotBlank()) onValues(key, value)
+                else Toast.makeText(this, "दोनों जानकारी भरें।", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun showWriteConfirmation(
+        summary: String,
+        payload: JSONObject,
+        path: String,
+        operation: String
+    ) {
+        AlertDialog.Builder(this)
+            .setTitle(operation + " की अंतिम पुष्टि")
+            .setMessage(summary + "\n\nसिर्फ आपकी पुष्टि के बाद वेबसाइट API को request भेजी जाएगी।")
+            .setNegativeButton("नहीं, वापस जाएँ", null)
+            .setPositiveButton("हाँ, लागू करें") { _, _ ->
+                val token = sessionStore.read()
+                if (token.isNullOrBlank()) {
+                    status.text = "SESSION EXPIRED • फिर से Secure Store Login करें।"
+                    return@setPositiveButton
+                }
+                payload.put("confirmed", true)
+                status.text = operation + " request भेजी जा रही है..."
+                io.execute {
+                    try {
+                        val (code, response) = requestWorker(path, "POST", payload, token)
+                        runOnUiThread {
+                            if (code in 200..299 && response.optBoolean("ok", true)) {
+                                status.text = operation + " • Website API ने success response दिया।"
+                                resultView.text = response.toString(2).take(5000)
+                            } else {
+                                if (code == 401 || code == 403) sessionStore.clear()
+                                status.text = operation + " असफल • " + response.optString("error").ifBlank { "HTTP " + code }
+                                resultView.text = response.toString(2).take(3000)
+                            }
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread { status.text = operation + " असफल • " + (error.message ?: "Network error") }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun requestWorker(
@@ -311,8 +603,8 @@ class FridayBusinessActivity : Activity() {
             append("Friday Business Manager for SANDAR COLLECTION. ")
             append("User request type: ").append(kind.ifBlank { "GENERAL" }).append(". ")
             append("User's exact request: ").append(command).append("\n")
-            append("Important system limits: The app currently has only a preview UI. ")
-            append("The authenticated business Worker route is prepared in source but is not deployed/configured yet. ")
+            append("Important system limits: The Friday screen has explicit owner-confirmed write controls, but the Worker integration is not deployed/configured yet. ")
+            append("This chat hand-off cannot execute store API actions. ")
             append("Do not call or pretend to call the store API. Do not claim products, stock, orders, prices, or sales were changed or fetched. ")
             append("Do not invent product facts, prices, SKU, stock, order data, or analytics. ")
             append("Help clarify the request and prepare a proposed action/draft only. ")
