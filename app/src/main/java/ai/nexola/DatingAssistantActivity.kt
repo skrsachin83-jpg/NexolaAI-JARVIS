@@ -15,6 +15,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -56,98 +58,110 @@ class DatingAssistantActivity : Activity() {
         refreshSavedProfiles()
     }
 
+    private var selectedProfileId: String? = null
+    private var latestDraft: String = ""
+    private var busy = false
+    private lateinit var conversationArea: LinearLayout
+    private lateinit var replyInput: EditText
+    private lateinit var draftView: TextView
+    private lateinit var copyButton: Button
+    private lateinit var profileList: LinearLayout
+    private lateinit var activityStatus: TextView
+    private val appPrefs by lazy { getSharedPreferences("nexolaai", MODE_PRIVATE) }
+    private val api = "https://nexolaai.skrsachin83.workers.dev"
+    private val origin = "https://nexolaai.web1337.net"
+
     private fun buildUi() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(24))
             setBackgroundColor(backgroundColor)
         }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(page)
-        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
         setContentView(scroll)
-
-        page.addView(label("N E X U L A  •  DATING FINDER", 18f, cyan, true))
-        page.addView(label("Find • Match • Approach • Track", 22f, primary, true).apply {
-            setPadding(0, dp(8), 0, dp(3))
-        })
-        page.addView(label(
-            "Nexula helps you shortlist people, understand shared interests, draft a natural opener and track replies.",
-            12f, muted
-        ))
-
-        page.addView(section("1  •  CHOOSE PLATFORM"))
-        var openAppButton: Button? = null
+        page.addView(label("N E X U L A   /   D A T I N G", 13f, cyan, true))
+        page.addView(label("Conversation workspace", 24f, primary, true).apply { setPadding(0, dp(5), 0, dp(3)) })
+        page.addView(label("एक ही जगह प्रोफाइल, बातचीत और Nexula के जवाब।", 12f, muted))
+        page.addView(section("PLATFORM"))
+        var openButton: Button? = null
         page.addView(chipRow(platforms, selectedPlatform) {
             selectedPlatform = it
-            openAppButton?.text = "OPEN $it"
+            openButton?.text = "OPEN $it"
+            refreshSavedProfiles()
+            renderConversation()
         })
-        val openApp = actionButton("OPEN $selectedPlatform")
-        openAppButton = openApp
-        openApp.setOnClickListener { openPlatform(selectedPlatform) }
-        page.addView(openApp)
-        page.addView(label(
-            "Browse in the official app. When you find someone interesting, add only the public details you choose to share below.",
-            10f, muted
-        ).apply { setPadding(0, dp(6), 0, 0) })
-        val discoveryPlan = actionButton("CREATE SMART DISCOVERY SEARCH PLAN")
-        discoveryPlan.setOnClickListener {
-            val interests = interestsInput.text.toString().trim()
-            val intention = intentInput.text.toString().trim()
-            sendPrompt(
-                "Nexula Dating Finder: For $selectedPlatform, create a practical in-app discovery plan using these interests: $interests. " +
-                    "My intention: $intention. Suggest relevant search words, public hashtags or interest themes and respectful profile filters. " +
-                    "Do not claim to have searched live profiles or verified who is online. Use only official in-app discovery features."
-            )
-        }
-        page.addView(discoveryPlan)
+        val open = actionButton("OPEN $selectedPlatform")
+        openButton = open
+        open.setOnClickListener { openPlatform(selectedPlatform) }
+        page.addView(open)
 
-        page.addView(section("2  •  SAVE A PROFILE YOU LIKE"))
-        nameInput = field("Name or profile handle (optional)")
-        page.addView(nameInput)
+        page.addView(section("SAVE A PROFILE"))
+        nameInput = field("Name / username")
         urlInput = field("Public profile link (optional)")
-        page.addView(urlInput)
-        profileInput = field("Public bio / interests / captions you noticed")
-        page.addView(profileInput)
-        interestsInput = field("Your interests to compare, e.g. music, travel, books")
-        page.addView(interestsInput)
-        intentInput = field("Your intention: friendship, dating, or serious relationship")
-        page.addView(intentInput)
-        val save = actionButton("SAVE PROFILE & CHECK INTEREST MATCH")
-        save.setOnClickListener { saveProfile() }
-        page.addView(save)
+        profileInput = field("Public bio, interests or details you noticed")
+        interestsInput = field("Your interests: music, travel, books...")
+        intentInput = field("Your intention: friendship, dating, serious relationship")
+        page.addView(nameInput); page.addView(urlInput); page.addView(profileInput)
+        page.addView(interestsInput); page.addView(intentInput)
+        page.addView(actionButton("SAVE PROFILE").apply { setOnClickListener { saveProfile() } })
 
-        page.addView(section("3  •  PERSONALIZED APPROACH"))
-        page.addView(chipRow(modes, selectedMode) { selectedMode = it })
-        incomingInput = field("Paste their reply here when they respond")
-        page.addView(incomingInput)
-        val opener = actionButton("CREATE PERSONALIZED FIRST MESSAGE")
-        opener.setOnClickListener { sendPrompt(makePrompt(false, selectedProfile())) }
-        page.addView(opener)
-        val reply = actionButton("UNDERSTAND REPLY & DRAFT NEXT MESSAGE")
-        reply.setOnClickListener {
-            if (incomingInput.text.toString().trim().isEmpty()) {
-                status.text = "पहले सामने वाले का जवाब यहाँ पेस्ट करें।"
-            } else {
-                sendPrompt(makePrompt(true, selectedProfile()))
-            }
-        }
-        page.addView(reply)
+        page.addView(section("YOUR SHORTLIST"))
+        page.addView(label("किसी प्रोफाइल को चुनें। उसकी बातचीत नीचे खुलेगी।", 10f, muted))
+        profileList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(profileList)
 
-        page.addView(section("4  •  YOUR SAVED SHORTLIST"))
+        page.addView(section("SELECTED CONVERSATION"))
+        activityStatus = label("Activity: Unknown", 11f, muted)
+        page.addView(activityStatus)
+        val statusRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        statusRow.addView(smallButton("ACTIVE NOW") { setActivityStatus("Active now") })
+        statusRow.addView(smallButton("RECENT") { setActivityStatus("Recently active") })
+        statusRow.addView(smallButton("UNKNOWN") { setActivityStatus("Unknown") })
+        page.addView(statusRow)
         page.addView(label(
-            "Interest match is based only on keyword overlap with the interests you enter. It is not an online-status or reply-probability score.",
+            "Activity status तभी चुनें जब official app में खुद दिखाई दे। Nexula इसे detect नहीं करती। Bumble में ऐसा status उपलब्ध नहीं होता।",
             10f, muted
-        ))
-        savedProfiles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        page.addView(savedProfiles)
+        ).apply { setPadding(0, dp(5), 0, 0) })
 
-        status = label("Ready • Profiles stay on this phone", 11f, muted)
-        status.setPadding(0, dp(14), 0, dp(4))
+        conversationArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(11), dp(10), dp(11), dp(10))
+            background = rounded(panel)
+        }
+        page.addView(conversationArea)
+        replyInput = field("उनका नया मैसेज यहाँ paste करें...")
+        page.addView(replyInput)
+        page.addView(actionButton("UNDERSTAND & DRAFT NEXT REPLY").apply {
+            setOnClickListener { draftReplyFromIncoming() }
+        })
+        page.addView(actionButton("CREATE FIRST MESSAGE").apply { setOnClickListener { requestDraft(false, "") } })
+
+        page.addView(section("NEXULA DRAFT"))
+        draftView = label("आपका message draft यहाँ दिखाई देगा।", 14f, primary)
+        draftView.setPadding(dp(12), dp(12), dp(12), dp(12))
+        draftView.background = rounded(panel)
+        page.addView(draftView)
+        copyButton = smallButton("COPY DRAFT") { copyLatestDraft() }
+        copyButton.isEnabled = false
+        page.addView(copyButton)
+        page.addView(actionButton("OPEN SELECTED PROFILE").apply {
+            setOnClickListener {
+                val profile = selectedProfile()
+                if (profile == null) showStatus("पहले shortlist से प्रोफाइल चुनें।") else openSavedProfile(profile)
+            }
+        })
+        page.addView(actionButton("MARK MESSAGE AS SENT").apply {
+            setOnClickListener {
+                val profile = selectedProfile()
+                if (profile != null) updateStage(profile.optString("id"), "Sent manually")
+                else showStatus("पहले प्रोफाइल चुनें।")
+            }
+        })
+        status = label("Ready • आपकी shortlist इसी फोन में सुरक्षित रहती है।", 11f, muted)
+        status.setPadding(0, dp(12), 0, dp(4))
         page.addView(status)
         page.addView(label(
-            "Privacy & platform limits: no profile scraping, private inbox access, online-status tracking, auto-swiping, or automatic DMs. You review and send messages yourself. Availability of official integrations depends on each platform.",
+            "Nexula profile scrape नहीं करती, inbox नहीं पढ़ती, online status track नहीं करती और DM खुद नहीं भेजती। आप official app में message review करके भेजेंगे।",
             10f, muted
         ).apply { setPadding(0, dp(8), 0, 0) })
     }
@@ -157,89 +171,80 @@ class DatingAssistantActivity : Activity() {
         val url = urlInput.text.toString().trim()
         val bio = profileInput.text.toString().trim()
         if (name.isEmpty() && bio.isEmpty() && url.isEmpty()) {
-            status.text = "कम-से-कम नाम, लिंक या सार्वजनिक प्रोफाइल जानकारी भरें।"
-            return
+            showStatus("कम-से-कम नाम, लिंक या public profile details भरें।"); return
         }
         if (url.isNotEmpty()) {
             val parsed = runCatching { Uri.parse(url) }.getOrNull()
             if (parsed == null || parsed.scheme !in listOf("https", "http") || parsed.host.isNullOrBlank()) {
-                status.text = "प्रोफाइल लिंक सही https:// या http:// URL होना चाहिए।"
-                return
+                showStatus("Profile link सही https:// या http:// URL होना चाहिए।"); return
             }
         }
+        val id = UUID.randomUUID().toString()
         val profile = JSONObject().apply {
-            put("id", UUID.randomUUID().toString())
-            put("platform", selectedPlatform)
-            put("name", name)
-            put("url", url)
-            put("bio", bio)
-            put("myInterests", interestsInput.text.toString().trim())
-            put("intent", intentInput.text.toString().trim())
-            put("stage", "Saved")
-            put("createdAt", System.currentTimeMillis())
+            put("id", id); put("platform", selectedPlatform); put("name", name); put("url", url)
+            put("bio", bio); put("myInterests", interestsInput.text.toString().trim())
+            put("intent", intentInput.text.toString().trim()); put("stage", "Saved")
+            put("activityStatus", "Unknown"); put("conversationId", UUID.randomUUID().toString())
+            put("history", JSONArray()); put("createdAt", System.currentTimeMillis())
         }
-        val profiles = readProfiles()
-        profiles.put(profile)
+        val profiles = readProfiles(); profiles.put(profile)
         store.edit().putString("profiles", profiles.toString()).apply()
-        nameInput.text.clear()
-        urlInput.text.clear()
-        profileInput.text.clear()
-        status.text = "Profile saved locally. Interest match: ${interestScore(profile)}%"
-        refreshSavedProfiles()
+        selectedProfileId = id
+        nameInput.text.clear(); urlInput.text.clear(); profileInput.text.clear()
+        showStatus("Profile saved • Interest overlap ${interestScore(profile)}%")
+        refreshSavedProfiles(); renderConversation()
     }
 
     private fun readProfiles(): JSONArray =
         runCatching { JSONArray(store.getString("profiles", "[]")) }.getOrElse { JSONArray() }
 
     private fun refreshSavedProfiles() {
-        if (!::savedProfiles.isInitialized) return
-        savedProfiles.removeAllViews()
+        if (!::profileList.isInitialized) return
+        profileList.removeAllViews()
         val profiles = readProfiles()
-        if (profiles.length() == 0) {
-            savedProfiles.addView(label("अभी shortlist खाली है। Official app में profile देखें और पसंद आने पर यहाँ save करें।", 12f, muted))
-            return
-        }
+        var visible = 0
         for (index in profiles.length() - 1 downTo 0) {
             val item = profiles.optJSONObject(index) ?: continue
+            if (item.optString("platform") != selectedPlatform) continue
+            visible++
             val id = item.optString("id")
-            val title = item.optString("name").ifBlank { "Unnamed profile" }
-            val bio = item.optString("bio")
-            val score = interestScore(item)
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(11), dp(12), dp(11))
-                background = rounded(panel)
+                orientation = LinearLayout.VERTICAL; setPadding(dp(11), dp(9), dp(11), dp(9))
+                background = rounded(if (id == selectedProfileId) Color.rgb(27, 53, 73) else panel)
             }
-            card.addView(label("${item.optString("platform")}  •  $title", 14f, primary, true))
-            card.addView(label("Interest overlap: $score%  •  Status: ${item.optString("stage", "Saved")}", 11f, cyan))
-            if (bio.isNotBlank()) card.addView(label(bio, 11f, muted).apply { setPadding(0, dp(5), 0, dp(4)) })
-            val actions = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+            card.addView(label(item.optString("name").ifBlank { "Unnamed profile" }, 14f, primary, true))
+            card.addView(label(
+                "${item.optString("stage", "Saved")}  •  Interest overlap ${interestScore(item)}%",
+                10f, cyan
+            ))
+            card.setOnClickListener {
+                selectedProfileId = id
+                refreshSavedProfiles(); renderConversation()
             }
-            actions.addView(smallButton("OPEN") { openSavedProfile(item) })
-            actions.addView(smallButton("SENT") { updateStage(id, "Sent manually") })
-            actions.addView(smallButton("REPLIED") { updateStage(id, "Replied") })
-            actions.addView(smallButton("REMOVE") { removeProfile(id) })
-            card.addView(actions)
-            val draft = actionButton("DRAFT MESSAGE FOR THIS PROFILE").apply {
-                setOnClickListener { sendPrompt(makePrompt(false, item)) }
-            }
-            card.addView(draft)
-            val replyDraft = actionButton("DRAFT REPLY FOR THIS PROFILE").apply {
-                setOnClickListener {
-                    if (incomingInput.text.toString().trim().isEmpty()) {
-                        status.text = "ऊपर उनका जवाब पेस्ट करें, फिर यहाँ से reply draft करें।"
-                    } else {
-                        sendPrompt(makePrompt(true, item))
-                    }
+            profileList.addView(card, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
+        }
+        if (visible == 0) {
+            profileList.addView(label("इस platform की shortlist खाली है। ऊपर से पहली profile save करें।", 11f, muted))
+            selectedProfileId = null
+        } else if (selectedProfile() == null) {
+            for (index in profiles.length() - 1 downTo 0) {
+                val item = profiles.optJSONObject(index) ?: continue
+                if (item.optString("platform") == selectedPlatform) {
+                    selectedProfileId = item.optString("id"); break
                 }
             }
-            card.addView(replyDraft)
-            savedProfiles.addView(card, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(9) })
         }
+    }
+
+    private fun selectedProfile(): JSONObject? {
+        val profiles = readProfiles()
+        for (i in profiles.length() - 1 downTo 0) {
+            val item = profiles.optJSONObject(i) ?: continue
+            if (item.optString("id") == selectedProfileId) return item
+        }
+        return null
     }
 
     private fun interestScore(profile: JSONObject): Int {
@@ -251,35 +256,176 @@ class DatingAssistantActivity : Activity() {
         return ((own.intersect(theirs).size.toDouble() / own.size) * 100).toInt().coerceIn(0, 100)
     }
 
-    private fun selectedProfile(): JSONObject? {
-        val profiles = readProfiles()
-        return if (profiles.length() > 0) profiles.optJSONObject(profiles.length() - 1) else null
+    private fun renderConversation() {
+        if (!::conversationArea.isInitialized) return
+        conversationArea.removeAllViews()
+        val profile = selectedProfile()
+        if (profile == null) {
+            conversationArea.addView(label("बातचीत शुरू करने के लिए shortlist से profile चुनें।", 12f, muted))
+            if (::activityStatus.isInitialized) activityStatus.text = "Activity: Unknown"
+            return
+        }
+        conversationArea.addView(label(
+            "${profile.optString("platform")}  •  ${profile.optString("name").ifBlank { "Selected profile" }}",
+            15f, primary, true
+        ))
+        conversationArea.addView(label("Conversation history • इसी profile के साथ सुरक्षित", 10f, muted))
+        if (::activityStatus.isInitialized) activityStatus.text = "Activity: ${profile.optString("activityStatus", "Unknown")}"
+        val history = profile.optJSONArray("history") ?: JSONArray()
+        if (history.length() == 0) {
+            conversationArea.addView(label("अभी बातचीत शुरू नहीं हुई। पहला message draft करें।", 11f, muted))
+        } else {
+            for (i in 0 until history.length()) {
+                val message = history.optJSONObject(i) ?: continue
+                val fromUser = message.optString("role") == "user"
+                val bubble = label(message.optString("text"), 12f, if (fromUser) muted else primary)
+                bubble.setPadding(dp(9), dp(8), dp(9), dp(8))
+                bubble.background = rounded(if (fromUser) Color.rgb(29, 39, 55) else Color.rgb(20, 63, 78))
+                val wrapper = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = if (fromUser) Gravity.END else Gravity.START
+                }
+                wrapper.addView(label(if (fromUser) "YOU" else "NEXULA", 9f, cyan, true))
+                wrapper.addView(bubble)
+                conversationArea.addView(wrapper, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(7) })
+            }
+        }
     }
+
+    private fun setActivityStatus(value: String) {
+        val profile = selectedProfile() ?: run { showStatus("पहले shortlist से profile चुनें।"); return }
+        if (profile.optString("platform") == "Bumble" && value != "Unknown") {
+            showStatus("Bumble online/last-active status नहीं दिखाता; इसे Unknown ही रखें।"); return
+        }
+        profile.put("activityStatus", value); persistProfiles(); renderConversation()
+        showStatus("Activity note saved: $value (आपके द्वारा देखा गया)")
+    }
+
+    private fun draftReplyFromIncoming() {
+        val incoming = replyInput.text.toString().trim()
+        if (incoming.isEmpty()) { showStatus("पहले सामने वाले का नया message paste करें।"); return }
+        val profile = selectedProfile() ?: run { showStatus("पहले shortlist से profile चुनें।"); return }
+        appendHistory(profile, "user", incoming); persistProfiles()
+        replyInput.text.clear(); renderConversation()
+        requestDraft(true, incoming)
+    }
+
+    private fun requestDraft(isReply: Boolean, incoming: String) {
+        if (busy) return
+        val profile = selectedProfile() ?: run { showStatus("पहले shortlist से profile चुनें।"); return }
+        if (isReply && incoming.isBlank()) { showStatus("जवाब का text खाली है।"); return }
+        val prompt = makePrompt(isReply, profile, incoming)
+        busy = true; showStatus("Nexula सोच रही है…")
+        draftView.text = "Nexula आपके लिए natural, respectful message तैयार कर रही है…"
+        copyButton.isEnabled = false
+        Thread {
+            val result = runCatching { askDatingWorker(prompt, profile) }
+            runOnUiThread {
+                busy = false
+                val answer = result.getOrElse { "Connection Error: ${it.message ?: "Unknown error"}" }
+                if (answer.startsWith("Connection Error:") || answer.startsWith("API Error:")) {
+                    draftView.text = answer
+                    showStatus("Draft नहीं बन पाया। Connection जाँचकर फिर कोशिश करें।")
+                    return@runOnUiThread
+                }
+                latestDraft = answer.trim(); draftView.text = latestDraft
+                copyButton.isEnabled = latestDraft.isNotBlank()
+                appendHistory(profile, "assistant", latestDraft); persistProfiles()
+                renderConversation()
+                showStatus("Draft तैयार है। Review करें, फिर Copy करके official app में भेजें।")
+            }
+        }.start()
+    }
+
+    private fun askDatingWorker(message: String, profile: JSONObject): String {
+        val userId = appPrefs.getString("userId", null)
+            ?: ("user_" + UUID.randomUUID().toString().replace("-", "").take(16)).also {
+                appPrefs.edit().putString("userId", it).apply()
+            }
+        val conversationId = profile.optString("conversationId").ifBlank {
+            UUID.randomUUID().toString().also { profile.put("conversationId", it) }
+        }
+        val systemPrompt = """
+            You are Nexula, a respectful dating conversation assistant.
+            Reply in natural Hindi/Hinglish or English matching the user's language.
+            Draft concise, authentic messages. Never pressure, manipulate, impersonate,
+            mass-message, invent facts, or claim to have sent anything.
+            The user reviews and sends every message manually.
+            Keep context only for this selected profile's conversation.
+        """.trimIndent()
+        val payload = JSONObject()
+            .put("userId", userId).put("conversationId", conversationId)
+            .put("avatar", "nexula").put("systemPrompt", systemPrompt).put("message", message)
+        val conn = URL("$api/chat").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"; conn.connectTimeout = 20000; conn.readTimeout = 60000
+            conn.doOutput = true
+            conn.setRequestProperty("Origin", origin)
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() } ?: "Empty server response"
+            val json = runCatching { JSONObject(body) }.getOrNull()
+                ?: return "API Error: Server ने valid JSON response नहीं दिया।"
+            if (code !in 200..299) return "API Error: ${json.optString("error").ifBlank { "HTTP $code" }}"
+            return json.optString("reply").ifBlank {
+                json.optString("response").ifBlank { "API Error: Empty AI reply" }
+            }
+        } finally { conn.disconnect() }
+    }
+
+    private fun makePrompt(reply: Boolean, profile: JSONObject, incoming: String): String {
+        val task = if (reply) "सामने वाले के नवीनतम message का जवाब" else "पहला conversation starter"
+        return buildString {
+            append("Dating conversation for ${profile.optString("platform")}. ")
+            append("Style: $selectedMode. Task: $task. ")
+            append("Chosen public profile details: ${profile.optString("name")}. ${profile.optString("bio")}. ")
+            append("My interests: ${profile.optString("myInterests")}. Intention: ${profile.optString("intent")}. ")
+            if (incoming.isNotBlank()) append("Their latest message: $incoming. ")
+            append("Write 1-2 short natural Hinglish lines, connected to the profile or their message. ")
+            append("Ask at most one genuine follow-up question. No fake claims, pressure, or pickup clichés. ")
+            append("Return only the message draft, never claim it was sent.")
+        }
+    }
+
+    private fun appendHistory(profile: JSONObject, role: String, text: String) {
+        val history = profile.optJSONArray("history") ?: JSONArray()
+        history.put(JSONObject().put("role", role).put("text", text).put("time", System.currentTimeMillis()))
+        while (history.length() > 60) history.remove(0)
+        profile.put("history", history)
+    }
+
+    private fun persistProfiles() {
+        store.edit().putString("profiles", readProfiles().toString()).apply()
+    }
+
+    private fun copyLatestDraft() {
+        if (latestDraft.isBlank()) return
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Nexula message draft", latestDraft))
+        showStatus("Draft clipboard में copy हो गया।")
+    }
+
+    private fun showStatus(message: String) { if (::status.isInitialized) status.text = message }
 
     private fun openSavedProfile(profile: JSONObject) {
         val url = profile.optString("url")
-        if (url.isNotBlank()) {
-            openUrl(url)
-        } else {
-            openPlatform(profile.optString("platform", selectedPlatform))
-        }
+        openUrl(if (url.isNotBlank()) url else platformUrl(profile.optString("platform", selectedPlatform)))
     }
 
-    private fun openPlatform(platform: String) {
-        val url = when (platform) {
-            "Bumble" -> "https://bumble.com/"
-            "Tinder" -> "https://tinder.com/"
-            else -> "https://www.instagram.com/"
-        }
-        openUrl(url)
+    private fun openPlatform(platform: String) = openUrl(platformUrl(platform))
+
+    private fun platformUrl(platform: String): String = when (platform) {
+        "Bumble" -> "https://bumble.com/"
+        "Tinder" -> "https://tinder.com/"
+        else -> "https://www.instagram.com/"
     }
 
     private fun openUrl(value: String) {
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value)))
-        }.onFailure {
-            Toast.makeText(this, "इस लिंक को खोलने के लिए compatible app/browser नहीं मिला।", Toast.LENGTH_SHORT).show()
-        }
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value))) }
+            .onFailure { Toast.makeText(this, "Compatible app/browser नहीं मिला।", Toast.LENGTH_SHORT).show() }
     }
 
     private fun updateStage(id: String, stage: String) {
@@ -289,51 +435,21 @@ class DatingAssistantActivity : Activity() {
             if (item.optString("id") == id) item.put("stage", stage)
         }
         store.edit().putString("profiles", profiles.toString()).apply()
-        status.text = "Status updated: $stage"
-        refreshSavedProfiles()
+        showStatus("Status updated: $stage"); refreshSavedProfiles()
     }
 
     private fun removeProfile(id: String) {
-        val old = readProfiles()
-        val updated = JSONArray()
+        val old = readProfiles(); val updated = JSONArray()
         for (i in 0 until old.length()) {
             val item = old.optJSONObject(i) ?: continue
             if (item.optString("id") != id) updated.put(item)
         }
         store.edit().putString("profiles", updated.toString()).apply()
-        status.text = "Profile removed from your local shortlist."
-        refreshSavedProfiles()
-    }
-
-    private fun makePrompt(reply: Boolean, profile: JSONObject?): String {
-        val incoming = incomingInput.text.toString().trim()
-        val task = if (reply) "उसके दिए हुए मैसेज का जवाब" else "एक पहला बातचीत शुरू करने वाला मैसेज"
-        return buildString {
-            append("Nexula Dating Finder: ")
-            append("Platform: ").append(profile?.optString("platform") ?: selectedPlatform).append(". ")
-            append("Style: ").append(selectedMode).append(". ")
-            append("काम: ").append(task).append(" तैयार करो। ")
-            if (profile != null) {
-                append("मेरे द्वारा चुनी गई सार्वजनिक प्रोफाइल जानकारी: ")
-                append(profile.optString("name")).append(" ")
-                append(profile.optString("bio")).append(". ")
-                append("मेरे साझा किए गए रुचि मिलान: ").append(profile.optString("myInterests")).append(". ")
-                append("मेरी मंशा: ").append(profile.optString("intent")).append(". ")
-            }
-            if (incoming.isNotEmpty()) append("सामने वाले का नवीनतम मैसेज: ").append(incoming).append(". ")
-            append("जवाब 1-2 छोटी, स्वाभाविक Hinglish लाइनों में हो; प्रोफाइल से जुड़ा एक वास्तविक सवाल पूछो। ")
-            append("झूठा दावा, दबाव, mass-message या बनावटी pickup line न हो। सामने वाले की सहमति और सीमाओं का सम्मान करो। ")
-            append("केवल ड्राफ्ट दो, मैसेज खुद न भेजो।")
-        }
-    }
-
-    private fun sendPrompt(prompt: String) {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            putExtra(EXTRA_DATING_PROMPT, prompt)
-        }
-        startActivity(intent)
-        finish()
+        if (selectedProfileId == id) selectedProfileId = null
+        latestDraft = ""; draftView.text = "आपका message draft यहाँ दिखाई देगा।"
+        copyButton.isEnabled = false
+        refreshSavedProfiles(); renderConversation()
+        showStatus("Profile और उसकी local conversation हटा दी गई।")
     }
 
     private fun chipRow(items: List<String>, selected: String, onSelect: (String) -> Unit): View {
