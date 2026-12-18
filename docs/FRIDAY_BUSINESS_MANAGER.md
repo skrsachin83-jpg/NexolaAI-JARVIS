@@ -111,3 +111,12 @@ Examples:
 - The selected product's API-returned ID/SKU and proposed quantity are shown in the existing final confirmation dialog. The stock write still requires the owner session and Worker-side `confirmed: true`.
 - Product search is limited to the first 100 API results returned by the current query. If the store API does not return a matching product in that page, use its exact ID/SKU instead.
 - No Worker deployment, secrets change, live store write, or physical-device test is part of this source change.
+
+## Photo-assisted product listing draft
+- Friday's product editor can open the Android system photo picker and send a resized JPEG to the existing Worker `/vision` endpoint.
+- The vision prompt requests a strict JSON draft for visible title/category/color/descriptions and explicitly forbids guessing material, size, brand, price, stock, SKU, origin, quality, or certifications.
+- Returned visual fields fill only empty editor fields. The owner must review them, supply commercial facts, generate SEO if desired, and use the existing Preview plus final confirmation before saving.
+- This is photo analysis only: the image itself is not uploaded to SANDAR or attached to the saved product because the current SANDAR API has no image-file upload/storage endpoint. Product image URLs remain a separate field.
+- The image is downscaled and JPEG-compressed on-device before transmission. No image is persisted by this Android feature.
+- No Worker deployment, secrets changes, live SANDAR writes, or physical-device testing are included.
+
