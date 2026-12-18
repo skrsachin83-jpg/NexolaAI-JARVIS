@@ -364,9 +364,11 @@ class DatingAssistantActivity : Activity() {
             The user reviews and sends every message manually.
             Keep context only for this selected profile's conversation.
         """.trimIndent()
+        val messages = JSONArray().put(JSONObject().put("role", "user").put("content", message))
         val payload = JSONObject()
             .put("userId", userId).put("conversationId", conversationId)
-            .put("avatar", "nexula").put("systemPrompt", systemPrompt).put("message", message)
+            .put("avatar", "nexula").put("systemPrompt", systemPrompt)
+            .put("message", message).put("messages", messages)
         val conn = URL("$api/chat").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"; conn.connectTimeout = 20000; conn.readTimeout = 60000
