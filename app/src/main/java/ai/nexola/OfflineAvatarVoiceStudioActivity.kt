@@ -22,6 +22,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
     private lateinit var avatarPicker: Spinner
     private lateinit var languagePicker: Spinner
     private lateinit var target: TextView
+    private lateinit var styleProfile: TextView
     private lateinit var voiceName: TextView
     private lateinit var pitchValue: TextView
     private lateinit var rateValue: TextView
@@ -84,6 +85,9 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         body.addView(languagePicker)
         target = label("", 14f, 0xFFFFFFFF.toInt(), true)
         body.addView(target)
+        body.addView(label("Character speaking style / TTS पहचान", 13f, 0xFFFFD36A.toInt(), true))
+        styleProfile = label("", 12f, 0xFFD5D5DD.toInt())
+        body.addView(styleProfile)
         body.addView(label("उपलब्ध offline आवाज़", 13f, 0xFFFFD36A.toInt(), true))
         voiceName = label("आवाज़ें लोड हो रही हैं…", 13f)
         body.addView(voiceName)
@@ -394,6 +398,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
         val spec = specFor(avatar)
         if (currentLanguage.isBlank()) currentLanguage = spec.language
         target.text = "लक्ष्य: ${spec.target} • ${if (currentLanguage == "hi") "Hindi" else "English"}"
+        styleProfile.text = speakingStyleFor(avatar)
         val offline = engine.voices.orEmpty().filter { voice ->
             !voice.isNetworkConnectionRequired && voice.features.orEmpty().none {
                 it.equals("notInstalled", true) || it.equals("not_installed", true)
@@ -482,6 +487,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
             .putFloat(key("pitch"), newPitch)
             .putFloat(key("rate"), newRate)
             .putBoolean(key("is_set"), true)
+            .putString("tts_style_${currentAvatar}", speakingStyleFor(currentAvatar))
             // Legacy mirror keeps the existing Manual Offline Override switch compatible.
             .putString("offline_voice_voice_name_${currentAvatar}", selected.name)
             .putFloat("offline_voice_pitch_${currentAvatar}", newPitch)
@@ -525,6 +531,10 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
     }
 
     private data class VoiceSpec(val language: String, val pitch: Float, val rate: Float, val target: String)
+    private fun speakingStyleFor(avatar: String): String = when (avatar) {
+        "JARVIS" -> "A mature, refined British male AI butler. Deep, warm, composed voice with crisp articulation and natural British pronunciation. Speak calmly and intelligently, with measured pacing and subtle emotional expression. Maintain a courteous, discreet, confident and analytical manner. Address the user respectfully as Sir. In Hindi and Hinglish, retain the same polished, gentlemanly personality. Avoid robotic delivery, exaggerated drama, shouting, excessive enthusiasm and overly theatrical accents."
+        else -> "इस character की अलग speaking-style profile अगले चरण में तय होगी।"
+    }
     private fun specFor(avatar: String) = when (avatar) {
         "NEXULA" -> VoiceSpec("hi", 1.00f, 1.02f, "Female • clear, neutral Hindi/English")
         "RIYA" -> VoiceSpec("hi", 1.18f, 0.94f, "Female • soft, warm Hindi")
