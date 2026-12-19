@@ -760,6 +760,8 @@ class MainActivity : Activity() {
                 )
                 return
             }
+            if (routeAgentRequest(message)) return
+
             when (val intent = ai.nexola.jarvis.VoiceIntentRouter.route(message, sessionActive = (voiceSession || wakeConversation || ai.nexola.jarvis.OrbStateHolder.snap.state != ai.nexola.jarvis.OrbState.IDLE))) {
                 is ai.nexola.jarvis.VoiceIntent.SwitchAvatar -> {
                     avatarResetTask?.let(speechHandler::removeCallbacks)
@@ -828,8 +830,6 @@ class MainActivity : Activity() {
                 }
                 else -> Unit
             }
-            if (routeAgentRequest(message)) return
-
             val smartLifeTool = smartLifeToolFor(message)
             if (smartLifeTool != null && hasAvatarTool(smartLifeTool) &&
                 smartLifeTools.handle(message) { reply -> finishLocalReply(message, reply) }
