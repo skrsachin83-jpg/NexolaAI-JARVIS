@@ -30,7 +30,16 @@ interface JarvisHost {
     /** Start listening for the next sentence. Result goes to [JarvisController.onTranscript]. */
     fun startListening()
 
+    /** Stop the current spoken response when the user interrupts. */
+    fun stopSpeaking() {}
+
     fun isAppInForeground(): Boolean
+    fun onOverlayPermissionMissing() {}
+
+    /** Activity hosts may override this to request READ_CALENDAR and query CalendarContract. */
+    fun readCalendar(range: CalendarReadRange, avatar: Avatar, onReply: (String) -> Unit) {
+        onReply("${avatar.address}, Calendar पढ़ने के लिए Nexula का मुख्य app खोलकर command दो।")
+    }
 }
 
 /**
@@ -44,6 +53,17 @@ interface JarvisHost {
  *   onMicLevel(rmsDb)   from RecognitionListener.onRmsChanged
  *   stop()              when the service is destroyed
  */
+enum class CallSource { WAKE_WORD, VOICE_NAME, BUTTON, TILE, NOTIFICATION, ASSISTANT }
+
+data class CallEvent(val avatarId: Avatar, val source: CallSource) {
+    companion object {
+        fun fromWakeModel(id: String): CallEvent? {
+            val avatar = runCatching { Avatar.valueOf(id.trim().uppercase(Locale.US)) }.getOrNull() ?: return null
+            return CallEvent(avatar, CallSource.WAKE_WORD)
+        }
+    }
+}
+
 class JarvisController(context: Context, private val host: JarvisHost) {
 
     private val app = context.applicationContext
@@ -56,11 +76,11 @@ class JarvisController(context: Context, private val host: JarvisHost) {
     private val timeout = Runnable { dismiss() }
 
     var bootEnabled: Boolean
-        get() = prefs.getBoolean("boot", true)
+        get() = prefs.getBoolean("boot", false)
         set(v) = prefs.edit().putBoolean("boot", v).apply()
 
     var shakeEnabled: Boolean
-        get() = prefs.getBoolean("shake", true)
+        get() = prefs.getBoolean("shake", false)
         set(v) {
             prefs.edit().putBoolean("shake", v).apply()
             if (started) if (v) shake.start() else shake.stop()
@@ -74,14 +94,8 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         }
         set(v) {
             prefs.edit().putString("avatar", v.name).apply()
-            OrbStateHolder.setAvatar(v)
+            OrbStateHolder.setAvatar(v, explicitSwitch = true)
         }
-
-    private val batteryRx = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) {
-            if (i.action == Intent.ACTION_BATTERY_LOW) onBatteryLow()
-        }
-    }
 
     // ---------- lifecycle ----------
 
@@ -90,7 +104,6 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         started = true
         OrbStateHolder.setAvatar(avatar)
         OrbStateHolder.setMood(AutoMood.baseMood(app))
-        app.registerReceiver(batteryRx, IntentFilter(Intent.ACTION_BATTERY_LOW))
         if (shakeEnabled) shake.start()
     }
 
@@ -98,19 +111,15 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         if (!started) return
         started = false
         shake.stop()
-        try {
-            app.unregisterReceiver(batteryRx)
-        } catch (e: Exception) {
-        }
         main.removeCallbacks(timeout)
         OrbStateHolder.setState(OrbState.IDLE)
         overlay.hide(0)
     }
 
-    /** Iron Man boot-up: rings assemble, then "System online" with a time-aware greeting. */
+    /** Startup greeting is opt-in and defaults OFF. */
     fun onAppStart() {
         start()
-        if (!bootEnabled) return
+        if (!prefs.getBoolean("startup_greeting_enabled", false)) return
         OrbStateHolder.requestBoot()
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         say(avatar.bootLine + " " + Lines.greeting(avatar, hour), AutoMood.baseMood(app), follow = false)
@@ -118,19 +127,34 @@ class JarvisController(context: Context, private val host: JarvisHost) {
 
     // ---------- wake ----------
 
-    fun onWake() {
+    /** Backwards-compatible Nexula wake entry point. */
+    fun onWake() = onCallEvent(CallEvent(Avatar.NEXULA, CallSource.WAKE_WORD))
+
+    /**
+     * One generic character-call path for local wake models, explicit in-session names,
+     * and the in-app button. Only the requested avatar is selected and acknowledged.
+     */
+    fun onCharacterNameCalled(requested: Avatar) =
+        onCallEvent(CallEvent(requested, CallSource.VOICE_NAME))
+
+    fun onButtonCall(requested: Avatar = avatar) =
+        onCallEvent(CallEvent(requested, CallSource.BUTTON))
+
+    fun onCallEvent(event: CallEvent) {
         start()
+        avatar = event.avatarId
         main.removeCallbacks(timeout)
         showSurface()
+        OrbStateHolder.setAvatar(event.avatarId, explicitSwitch = true)
         OrbStateHolder.setMood(AutoMood.baseMood(app))
-        OrbStateHolder.setState(OrbState.LISTENING)
-        host.speak(wakeLine(), avatar, {
+        OrbStateHolder.setState(OrbState.SPEAKING)
+        host.speak(wakeLine(), event.avatarId, {
             OrbStateHolder.setState(OrbState.SPEAKING)
         }, {
-            OrbStateHolder.setState(OrbState.LISTENING)
             OrbStateHolder.setLevel(0f)
+            OrbStateHolder.setState(OrbState.LISTENING)
             host.startListening()
-            main.postDelayed(timeout, 9000)
+            main.postDelayed(timeout, 9_000L)
         })
     }
 
@@ -155,16 +179,55 @@ class JarvisController(context: Context, private val host: JarvisHost) {
             dismiss()
             return
         }
+        val sessionActive = OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)
         OrbStateHolder.setLevel(0f)
         OrbStateHolder.setState(OrbState.THINKING)
 
-        when (val intent = VoiceIntentRouter.route(text)) {
+        when (val intent = VoiceIntentRouter.route(text, sessionActive = sessionActive)) {
             is VoiceIntent.SwitchAvatar -> {
-                avatar = intent.avatar
-                OrbStateHolder.requestBoot()
-                say(avatar.bootLine, AutoMood.baseMood(app))
+                onCallEvent(CallEvent(intent.avatar, CallSource.VOICE_NAME))
+            }
+            VoiceIntent.Silence -> {
+                main.removeCallbacks(timeout)
+                host.stopSpeaking()
+                OrbStateHolder.setState(OrbState.LISTENING)
+                host.startListening()
+                main.postDelayed(timeout, 9000)
+            }
+            VoiceIntent.EndSession -> {
+                host.stopSpeaking()
+                dismiss()
             }
             VoiceIntent.Dismiss -> dismiss()
+            is VoiceIntent.MapNavigation -> {
+                val destination = android.net.Uri.encode(intent.destination)
+                val opened = try {
+                    val navigation = Intent(
+                        Intent.ACTION_VIEW,
+                        android.net.Uri.parse("google.navigation:q=$destination&mode=d")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (navigation.resolveActivity(app.packageManager) != null) {
+                        app.startActivity(navigation)
+                        true
+                    } else {
+                        val search = Intent(
+                            Intent.ACTION_VIEW,
+                            android.net.Uri.parse("geo:0,0?q=$destination")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (search.resolveActivity(app.packageManager) != null) {
+                            app.startActivity(search)
+                            true
+                        } else false
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+                say(
+                    if (opened) "${avatar.address}, Google Maps में ${intent.destination} का रास्ता खोल दिया है।"
+                    else "${avatar.address}, अभी Maps नहीं खुल पाया। कृपया destination का नाम दोबारा बोलें।",
+                    if (opened) OrbMood.CALM else OrbMood.SERIOUS
+                )
+            }
             VoiceIntent.Time -> {
                 val now = Date()
                 val tm = SimpleDateFormat("h:mm", Locale.ENGLISH).format(now)
@@ -186,6 +249,35 @@ class JarvisController(context: Context, private val host: JarvisHost) {
                     say(Lines.news(avatar, titles), OrbMood.CALM,
                         HoloData("खबर", null, titles.joinToString("\n") { "• $it" }, wide = true))
                 }
+            }
+            is VoiceIntent.YouTubeSearch -> {
+                val target = ai.nexola.YouTubeSearchIntentBuilder.build(intent.query)
+                val opened = if (target == null) false else try {
+                    val search = Intent(Intent.ACTION_SEARCH).apply {
+                        setPackage(target.packageName)
+                        putExtra("query", target.query)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    if (search.resolveActivity(app.packageManager) != null) {
+                        app.startActivity(search)
+                        true
+                    } else {
+                        val fallback = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target.fallbackUrl))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (fallback.resolveActivity(app.packageManager) != null) {
+                            app.startActivity(fallback)
+                            true
+                        } else false
+                    }
+                } catch (_: Exception) { false }
+                say(
+                    if (opened) "${avatar.address}, YouTube पर ${intent.query} के search results खोल दिए हैं।"
+                    else "${avatar.address}, YouTube search अभी नहीं खुल पाया।",
+                    if (opened) OrbMood.CALM else OrbMood.SERIOUS
+                )
+            }
+            is VoiceIntent.CalendarRead -> host.readCalendar(intent.range, avatar) { answer ->
+                say(answer, OrbMood.CALM)
             }
             VoiceIntent.SystemCheck -> {
                 val r = SystemCheck.read(app)
@@ -209,18 +301,9 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         }
     }
 
-    // ---------- automatic events ----------
-
-    private fun onBatteryLow() {
-        val r = SystemCheck.read(app)
-        showSurface()
-        say(Lines.batteryLow(avatar, r.battery), OrbMood.ALERT,
-            HoloData("बैटरी कम", "${r.battery}%", "चार्जर लगाइए"), follow = false)
-    }
-
     // ---------- helpers ----------
 
-    private fun say(text: String, mood: OrbMood, holo: HoloData? = null, follow: Boolean = true) {
+    private fun say(text: String, mood: OrbMood, holo: HoloData? = null, follow: Boolean = false) {
         main.removeCallbacks(timeout)
         OrbStateHolder.setMood(mood)
         if (holo != null) OrbStateHolder.postHolo(holo)
@@ -233,8 +316,9 @@ class JarvisController(context: Context, private val host: JarvisHost) {
                 host.startListening()
                 main.postDelayed(timeout, 9000)
             } else {
-                OrbStateHolder.setState(OrbState.LISTENING)
-                main.postDelayed(timeout, 2500)
+                // Keep the called reactor visible briefly after the spoken result, without reopening the mic.
+                OrbStateHolder.setState(OrbState.SPEAKING)
+                main.postDelayed(timeout, OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
             }
         })
     }
@@ -244,7 +328,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         OrbStateHolder.setState(OrbState.IDLE)
         OrbStateHolder.setLevel(0f)
         OrbStateHolder.setMood(AutoMood.baseMood(app))
-        overlay.hide(1200)
+        overlay.hide(0)
         LockScreenLauncher.close(app)
     }
 
@@ -257,6 +341,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
             isLocked() -> LockScreenLauncher.launch(app)
             host.isAppInForeground() -> {}
             overlay.canShow() -> overlay.show()
+            else -> host.onOverlayPermissionMissing()
         }
     }
 

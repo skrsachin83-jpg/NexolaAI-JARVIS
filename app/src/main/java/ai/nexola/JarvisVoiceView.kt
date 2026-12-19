@@ -11,6 +11,8 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.ArrayAdapter
 import android.widget.TextView
 
 class JarvisVoiceView(context: Context) : LinearLayout(context) {
@@ -19,29 +21,37 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         fun onVoiceToggle()
         fun onEndConversation()
         fun onTextInputRequested()
+        fun onVoiceModeChanged(mode: VoiceEngineMode)
     }
 
     var listener: Listener? = null
 
-    private val navy = Color.rgb(7, 22, 40)
-    private val panel = Color.rgb(15, 43, 68)
-    private val cyan = Color.rgb(0, 220, 255)
-    private val white = Color.rgb(225, 243, 255)
-    private val muted = Color.rgb(135, 174, 200)
+    private val navy = NexulaTheme.BACKGROUND
+    private val panel = NexulaTheme.PANEL
+    private val cyan = NexulaTheme.CYAN
+    private val white = NexulaTheme.TEXT_PRIMARY
+    private val muted = NexulaTheme.TEXT_MUTED
     private val purple = Color.rgb(133, 105, 255)
 
     private lateinit var statusText: TextView
+    private lateinit var cloudStatusText: TextView
+    private lateinit var voiceModeSpinner: Spinner
+    private var updatingVoiceMode = false
     private lateinit var transcriptContainer: LinearLayout
     private lateinit var scrollView: ScrollView
     private lateinit var voiceButton: Button
 
     private var listening = false
+    private lateinit var coreCaption: TextView
+    private lateinit var brandTitle: TextView
+    private lateinit var roleTitleText: TextView
+    private lateinit var subtitleText: TextView
 
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(16), dp(18), dp(16), dp(14))
-        setBackgroundColor(navy)
+        background = NexulaTheme.screenBackground()
 
         createHeader()
         createVoiceCore()
@@ -51,7 +61,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     }
 
     private fun createHeader() {
-        val brand = TextView(context).apply {
+        brandTitle = TextView(context).apply {
             text = NexulaTheme.BRAND_NAME
             textSize = 25f
             letterSpacing = 0.16f
@@ -60,8 +70,15 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER
         }
 
-        val subtitle = TextView(context).apply {
-            text = "J.A.R.V.I.S. LIVE VOICE INTERFACE"
+        roleTitleText = TextView(context).apply {
+            textSize = 11f
+            letterSpacing = 0.04f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+        }
+
+        subtitleText = TextView(context).apply {
+            text = "NATURAL VOICE • REAL-TIME INTELLIGENCE"
             textSize = 10f
             letterSpacing = 0.12f
             setTextColor(muted)
@@ -69,7 +86,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         }
 
         addView(
-            brand,
+            brandTitle,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -77,7 +94,15 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
         )
 
         addView(
-            subtitle,
+            roleTitleText,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        addView(
+            subtitleText,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -88,62 +113,42 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     }
 
     private fun createVoiceCore() {
-        val coreContainer = LinearLayout(context).apply {
-            gravity = Gravity.CENTER
-            orientation = VERTICAL
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    Color.rgb(12, 57, 88),
-                    Color.rgb(21, 37, 78),
-                    Color.rgb(42, 29, 83)
-                )
-            ).apply {
-                shape = GradientDrawable.OVAL
-                setStroke(dp(2), cyan)
-            }
-        }
-
-        val core = TextView(context).apply {
-            text = "N"
-            textSize = 62f
-            typeface = Typeface.DEFAULT_BOLD
+        // Shared avatar-aware reactor, matching Home, ambient and lock-screen visuals.
+        val reactor = ai.nexola.jarvis.OrbView(context).apply { maxFps = 30 }
+        addView(reactor, LinearLayout.LayoutParams(dp(250), dp(250)).apply { bottomMargin = dp(8) })
+        coreCaption = TextView(context).apply {
+            text = "JARVIS CORE"
+            textSize = 10f
+            letterSpacing = 0.15f
             setTextColor(cyan)
             gravity = Gravity.CENTER
         }
+        addView(coreCaption, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        setAvatar(ai.nexola.jarvis.OrbStateHolder.snap.avatar)
+    }
 
-        coreContainer.addView(
-            core,
-            LinearLayout.LayoutParams(dp(150), dp(150))
-        )
-
-        addView(
-            coreContainer,
-            LinearLayout.LayoutParams(dp(170), dp(170)).apply {
-                bottomMargin = dp(18)
-            }
-        )
-
-        val coreCaption = TextView(context).apply {
-            text = "NEXULA VOICE CORE"
-            textSize = 10f
-            letterSpacing = 0.15f
-            setTextColor(purple)
-            gravity = Gravity.CENTER
+    fun setAvatar(avatar: ai.nexola.jarvis.Avatar) {
+        ai.nexola.jarvis.OrbStateHolder.setAvatar(avatar)
+        val lockedAvatar = ai.nexola.jarvis.OrbStateHolder.snap.avatar
+        if (::coreCaption.isInitialized) {
+            coreCaption.text = "${lockedAvatar.displayName.uppercase()} ARC REACTOR"
+            coreCaption.setTextColor(lockedAvatar.baseColor)
         }
-
-        addView(
-            coreCaption,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
+        if (::brandTitle.isInitialized) {
+            brandTitle.text = lockedAvatar.displayName.uppercase()
+            brandTitle.setTextColor(lockedAvatar.baseColor)
+        }
+        if (::roleTitleText.isInitialized) {
+            roleTitleText.text = lockedAvatar.roleTitle
+        }
+        if (::subtitleText.isInitialized) {
+            subtitleText.text = "${lockedAvatar.displayName.uppercase()} — LIVE VOICE"
+        }
     }
 
     private fun createStatus() {
         statusText = TextView(context).apply {
-            text = "VOICE SYSTEM STANDBY"
+            text = "VOICE CORE STANDBY"
             textSize = 12f
             letterSpacing = 0.10f
             typeface = Typeface.DEFAULT_BOLD
@@ -159,11 +164,41 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         )
+        cloudStatusText = TextView(context).apply {
+            text = "Cloud voice ON"; textSize = 10f; letterSpacing = 0.04f
+            setTextColor(muted); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(6))
+        }
+        addView(cloudStatusText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        val modeLabel = TextView(context).apply {
+            text = "VOICE ENGINE MODE"
+            textSize = 10f
+            letterSpacing = 0.08f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        addView(modeLabel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        voiceModeSpinner = Spinner(context)
+        voiceModeSpinner.adapter = ArrayAdapter(
+            context,
+            android.R.layout.simple_spinner_dropdown_item,
+            VoiceEngineMode.entries.map { it.label }
+        )
+        voiceModeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!updatingVoiceMode) {
+                    listener?.onVoiceModeChanged(VoiceEngineMode.entries.getOrElse(position) { VoiceEngineMode.AUTO })
+                }
+            }
+        }
+        addView(voiceModeSpinner, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
     }
 
     private fun createTranscript() {
         val title = TextView(context).apply {
-            text = "CONVERSATION"
+            text = "LIVE TRANSCRIPT"
             textSize = 10f
             letterSpacing = 0.12f
             typeface = Typeface.DEFAULT_BOLD
@@ -209,11 +244,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             }
         )
 
-        addTranscript(
-            "NEXULA",
-            "Welcome Sir, Nexula is online.",
-            false
-        )
+        // Transcript starts empty; the selected avatar greets when Live Voice begins.
     }
 
     private fun createControls() {
@@ -298,6 +329,16 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
     fun setVoiceStatus(status: String) {
         statusText.text = status.uppercase()
     }
+    fun setCloudVoiceStatus(status: String) {
+        if (::cloudStatusText.isInitialized) cloudStatusText.text = status
+    }
+
+    fun setVoiceEngineMode(mode: VoiceEngineMode) {
+        if (!::voiceModeSpinner.isInitialized) return
+        updatingVoiceMode = true
+        voiceModeSpinner.setSelection(VoiceEngineMode.entries.indexOf(mode).coerceAtLeast(0))
+        updatingVoiceMode = false
+    }
 
     fun setListening(active: Boolean) {
         listening = active
@@ -308,6 +349,7 @@ class JarvisVoiceView(context: Context) : LinearLayout(context) {
             "START LIVE VOICE"
         }
 
+        ai.nexola.jarvis.OrbStateHolder.setState(if (active) ai.nexola.jarvis.OrbState.LISTENING else ai.nexola.jarvis.OrbState.IDLE)
         statusText.text = if (active) {
             "LISTENING FOR YOUR VOICE..."
         } else {

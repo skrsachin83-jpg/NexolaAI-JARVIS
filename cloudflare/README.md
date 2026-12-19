@@ -1,71 +1,63 @@
-# Nexula Cloudflare Worker — Vision route
+# NexolaAI Cloudflare Worker
 
-The Android app now sends image analysis requests to `POST /vision`. The API key remains on Cloudflare; it is never embedded in the APK.
+**Source of truth:** [worker.js](./worker.js) is the complete, currently deployed single-file Cloudflare Worker. Make Worker code changes there first, review them, then deploy that exact file to the `nexolaai` Worker.
 
-## Add the route to the existing Worker
+## Deploy
 
-1. Add `vision-route.js` beside your existing Worker entry file.
-2. In the existing module Worker entry file, import:
+From the repository root, with Wrangler authenticated to the correct Cloudflare account:
 
-```js
-import { handleVisionRequest } from "./vision-route.js";
+```sh
+npx wrangler deploy cloudflare/worker.js --name nexolaai
 ```
 
-3. Inside the existing `fetch(request, env, ctx)` handler, after you parse the URL and before the 404 fallback, add:
+If using the Cloudflare Dashboard, open Workers & Pages → `nexolaai` → Edit code, replace the editor contents with `cloudflare/worker.js`, and deploy. Keep the existing bindings, variables, and secrets configured in Cloudflare; never commit secret values.
 
-```js
-if (url.pathname === "/vision") {
-  return handleVisionRequest(request, env);
-}
-```
+The Worker expects the existing `AI` Workers AI binding, `DB` D1 binding, plain-text `ALLOWED_ORIGINS` variable, and configured secret bindings. This repository file contains no secret values.
 
-Keep your existing `/chat`, `/status`, CORS, D1, and fallback-provider logic unchanged.
+## Additional route references
 
-## Cloudflare variables
-
-- Reuse the existing secret `GEMINI_API_KEY`.
-- Optional Worker variable: `GEMINI_VISION_MODEL=gemini-flash-latest`.
-- Ensure `ALLOWED_ORIGINS` contains the app origin currently sent by Android: `https://nexolaai.web1337.net`.
-
-## Request contract
-
-```json
-{
-  "imageBase64": "BASE64_WITHOUT_DATA_URL_PREFIX",
-  "mimeType": "image/jpeg",
-  "question": "What is in this picture?"
-}
-```
-
-Success response: `{ "ok": true, "reply": "...", "model": "..." }`.
-
-Do not publish `GEMINI_API_KEY` in Android source, app assets, or GitHub.
+- `vision-route.js` and `document-route.js` are historical standalone route implementations retained for reference. Their handlers are already integrated in `worker.js`; do not separately add duplicate routes.
 
 
-## Add PDF document analysis
+## Version 5.9.0 quota-fallback candidate
 
-The Android file analysis screen supports plain text, Markdown, CSV, JSON, XML and PDF. Text files are sent through the existing `/chat` route; PDF files use `POST /document`.
+This is a separate review candidate at [nexolaai-worker-v5.9.0.js](./nexolaai-worker-v5.9.0.js). It does not replace `worker.js` and has not been deployed.
 
-1. Add `document-route.js` beside the existing Worker entry file.
-2. Add this import:
+### Manual Cloudflare Dashboard deployment (only after approval)
 
-```js
-import { handleDocumentRequest } from "./document-route.js";
-```
+1. Open Cloudflare Dashboard → **Workers & Pages** → **nexolaai**.
+2. Open **Edit code**.
+3. Replace the editor contents with the complete contents of `cloudflare/nexolaai-worker-v5.9.0.js`.
+4. Save and deploy. Keep existing D1/AI bindings and secrets; never paste secret values into source code.
+5. Open `https://nexolaai.skrsachin83.workers.dev/status` and confirm the JSON contains `"version":"5.9.0"`.
+6. For a controlled test deployment only, set `TTS_DAILY_LIMIT=1`. Default: 100 outbound Gemini TTS calls per IST day. Preflight rejections do not count; a request that receives an upstream Gemini response does count.
 
-3. Add this route before the existing 404 fallback:
+**Rollback:** In the same Dashboard editor, paste the previous `cloudflare/worker.js` contents and deploy that prior version again.
 
-```js
-if (url.pathname === "/document") {
-  return handleDocumentRequest(request, env);
-}
-```
 
-The route reuses `GEMINI_API_KEY` and `ALLOWED_ORIGINS`; optional model override: `GEMINI_DOCUMENT_MODEL`. Keep the PDF limit at 5 MB in the Android client.
+## Character-personality Worker v5.9.8 candidate
+
+Candidate: `nexolaai-worker-v5.9.8.js` is copied from v5.9.7 and adds avatar-aware chat prompts and routing. It does not change Voice Studio, strict voice lock, voice routing/fallback, wake word, orb/overlay, STT, secrets, or older Worker files.
+
+### Manual deploy (only after separate explicit approval)
+1. Open Cloudflare Dashboard → Workers & Pages → `nexolaai` → Edit code.
+2. Save a recoverable copy of the currently deployed source.
+3. Replace the editor contents with the complete `cloudflare/nexolaai-worker-v5.9.8.js` candidate.
+4. Preserve existing D1/AI bindings, variables, and secrets. Never paste secret values into source or GitHub.
+5. Deploy, then verify `/status` reports version `5.9.8` and `characterPersona: true`.
+6. Test each character and confirm the response JSON includes the normalized `avatar`.
+
+### Rollback
+1. Cloudflare Dashboard → Workers & Pages → `nexolaai` → Deployments; select the last known-good deployment and choose Rollback.
+2. If rollback is unavailable, restore the saved previous Worker source in Edit code and deploy it.
+3. Verify the prior version in `/status`, then run one harmless chat smoke test.
+4. Keep all existing bindings and secrets unchanged.
+
+CI does not deploy this candidate. Production deployment and live tests require separate explicit approval.
 
 
 ## Friday Business Manager Worker integration
-- `worker.js` is synchronized from the currently deployed NexolaAI Worker source before adding the Friday route.
+- `worker.js` includes the Friday Business route dispatcher.
 - `friday-business-router.js` dispatches `POST /business/auth` and `/business/v1/*`.
 - `friday-business-auth.js` exchanges a dedicated owner token for a 20-minute HMAC-signed session, with D1-backed login throttling. It does not reuse Voice Studio `ADMIN_TOKEN`.
 - `friday-business-bridge.js` proxies only allowlisted SANDAR API routes. Every write requires `confirmed: true`.

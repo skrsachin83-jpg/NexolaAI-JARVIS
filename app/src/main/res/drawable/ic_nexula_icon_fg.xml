@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- luminous orbital frame -->
+    <path android:fillColor="#00000000" android:strokeColor="#F9C86B" android:strokeWidth="2.1"
+        android:pathData="M16,53 A38,38 0,1 1,92 53 A38,38 0,1 1,16 53"/>
+    <path android:fillColor="#00000000" android:strokeColor="#A34BFF" android:strokeWidth="1.4"
+        android:pathData="M11,53 A43,43 0,1 1,97 53 A43,43 0,1 1,11 53"/>
+    <!-- assistant hair silhouette and face -->
+    <path android:fillColor="#090716" android:pathData="M27,55 C24,34 34,18 52,17 C72,15 85,31 82,53 L78,77 C72,88 61,93 49,89 C34,86 27,73 27,55 Z"/>
+    <path android:fillColor="#6F2BC5" android:pathData="M27,52 C24,32 39,17 55,18 C72,19 81,32 79,49 C70,43 64,34 62,28 C52,41 42,47 27,52 Z"/>
+    <path android:fillColor="#EFAF9E" android:pathData="M39,43 C39,31 46,25 56,26 C67,27 72,36 70,49 L68,64 C66,74 59,80 51,77 C42,74 38,63 39,53 Z"/>
+    <path android:fillColor="#24103F" android:pathData="M36,47 C38,30 46,22 57,23 C65,23 73,31 74,41 C66,38 61,33 59,29 C53,39 45,44 36,47 Z"/>
+    <path android:fillColor="#231033" android:pathData="M43,51 Q47,48 50,51 Q47,55 43,51 Z M59,51 Q63,48 66,51 Q63,55 59,51 Z"/>
+    <path android:fillColor="#A83E78" android:pathData="M51,65 Q56,68 62,64 Q58,73 52,68 Z"/>
+    <!-- luminous headset -->
+    <path android:fillColor="#00000000" android:strokeColor="#D99BFF" android:strokeWidth="4"
+        android:pathData="M27,52 C26,29 39,15 55,15 C72,15 83,29 82,51"/>
+    <path android:fillColor="#38116B" android:pathData="M21,47 C21,40 25,36 30,37 C35,38 36,44 35,53 C34,62 31,67 26,65 C21,63 20,55 21,47 Z"/>
+    <path android:fillColor="#B64DFF" android:pathData="M24,46 C24,42 27,40 30,42 C32,44 32,55 29,59 C26,62 23,57 24,46 Z"/>
+    <path android:fillColor="#38116B" android:pathData="M77,43 C82,39 87,42 87,49 C87,57 84,64 79,64 C75,63 74,48 77,43 Z"/>
+    <path android:fillColor="#B64DFF" android:pathData="M79,47 C82,44 84,48 83,55 C82,60 79,60 78,56 Z"/>
+    <!-- gold N monogram with dimensional shadow -->
+    <path android:fillColor="#5A278D" android:pathData="M31,83 V56 H37 L69,77 V56 H77 V88 H70 L39,67 V88 H31 Z"/>
+    <path android:fillColor="#F8C96D" android:pathData="M29,80 V53 H36 L68,74 V53 H76 V85 H69 L37,64 V85 H29 Z"/>
+    <path android:fillColor="#FFF0BD" android:pathData="M33,57 H35 L70,80 V83 Z"/>
+    <!-- voice sparkle and chat cue -->
+    <path android:fillColor="#FFFFFF" android:pathData="M85,22 L87,28 L93,30 L87,32 L85,38 L83,32 L77,30 L83,28 Z"/>
+    <path android:fillColor="#E4B5FF" android:pathData="M18,75 L20,80 L25,82 L20,84 L18,89 L16,84 L11,82 L16,80 Z"/>
+</vector>
