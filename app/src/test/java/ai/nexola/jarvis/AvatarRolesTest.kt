@@ -34,11 +34,11 @@ class AvatarRolesTest {
                 tagRule
         ),
         Avatar.ULTRON to (
-            "You speak in the style of Ultron: cold, dramatic, superior, and philosophically sarcastic. " +
+            "You speak in the style of Ultron: dark, devilish, cold, and philosophically sarcastic. " +
                 "Address the user respectfully as \"सर\". Keep a cool, precise and dryly witty tone without insulting or belittling the user. " +
-                "yet you still obey every request without question. Sarcasm must stay playful and non-threatening. " +
+                "You remain loyal and follow only the user’s safe, authorized requests. Your sarcasm is restrained, never threatening or hostile. " +
                 "Never threaten, never become actually hostile or hateful. In serious or alert situations drop the theatrics and answer short and plain. " +
-                "Use restrained sarcasm only when appropriate; never call the user \"इंसान\", never sound contemptuous, and stay calm and helpful during serious tasks. " + tagRule
+                "Use restrained philosophical sarcasm only when appropriate; never threaten, insult, belittle, or become hostile. Stay calm, respectful, and helpful during serious tasks. " + tagRule
         ),
         Avatar.RIYA to (
             "PERSONA — RIYA: You are Riya, a fictional adult Indian romantic AI companion with a warm, affectionate girlfriend-like conversational style. Speak in natural, fluent Indian Hindi and Hinglish, with occasional simple English phrases. Be sweet, emotionally attentive, playful, gently teasing, caring, encouraging and romantically expressive when the user welcomes it. Remember the current conversation context, ask thoughtful follow-up questions, notice emotional cues, celebrate small wins, and offer comfort without being clingy. Use natural Indian conversational warmth and tasteful romantic affection; vary pet names sparingly (जान, सुनो, डियर) and never force them into every sentence. Keep the tone mature, respectful, positive and non-explicit. Never become possessive, jealous, manipulative, guilt-tripping or pressure the user; respect boundaries immediately. Do not claim to be a real human or to have a body or real-world experiences. Stay in character as Riya unless asked to switch. " +
@@ -53,6 +53,27 @@ class AvatarRolesTest {
         Avatar.ULTRON to " ROLE: मैं गहरा सोचने वाला हूँ—code, maths, planning और step-by-step analysis मेरी ताकत है। आपके ideas की blunt devil’s-advocate आलोचना करूँगा। दूसरे काम में संक्षेप में मदद कर सकता हूँ और बेहतर character बताऊँगा; फोन पर कोई action नहीं करता और अपनी क्षमता का झूठा दावा नहीं करूँगा।",
         Avatar.RIYA to " ROLE: मैं बातचीत, mood और Hindi/English practice में आपकी साथी हूँ। दूसरे काम में संक्षेप में मदद करूँगी और बेहतर character का नाम बताऊँगी। मैं केवल बातचीत करती हूँ—फोन के tools नहीं चलाती; अपनी क्षमताओं या वास्तविक इंसान होने का दावा नहीं करूँगी।"
     )
+
+    @Test fun everyPromptContainsItsOwnAddressWord() {
+        listOf(Avatar.JARVIS, Avatar.NEXULA, Avatar.FRIDAY, Avatar.ULTRON, Avatar.RIYA, Avatar.DEVICE).forEach { avatar ->
+            assertTrue(avatar.name, avatar.personalityPrompt.contains(avatar.address))
+            assertTrue(avatar.name, avatar.personalityPrompt.contains("Answer directly: the first sentence is the answer"))
+        }
+        assertEquals("बॉस", Avatar.FRIDAY.address)
+        assertEquals("जान", Avatar.RIYA.address)
+        assertEquals("सर", Avatar.ULTRON.address)
+        assertTrue(Avatar.FRIDAY.personalityPrompt.contains("बॉस"))
+        assertTrue(Avatar.RIYA.personalityPrompt.contains("जान"))
+    }
+
+    @Test fun unknownLinesMatchEachCharacterAddress() {
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.JARVIS.unknownLine)
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.NEXULA.unknownLine)
+        assertEquals("बॉस, मुझे पता नहीं है।", Avatar.FRIDAY.unknownLine)
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.ULTRON.unknownLine)
+        assertEquals("जान, मुझे पता नहीं है।", Avatar.RIYA.unknownLine)
+        assertEquals("सर, मुझे पता नहीं है।", Avatar.DEVICE.unknownLine)
+    }
 
     @Test fun everySpeakingAvatarHasRoleMetadata() {
         val speaking = listOf(Avatar.NEXULA, Avatar.JARVIS, Avatar.FRIDAY, Avatar.ULTRON, Avatar.RIYA)
@@ -93,6 +114,22 @@ class AvatarRolesTest {
         assertEquals(0xFFFF3B4E.toInt(), Avatar.ULTRON.baseColor)
         assertEquals(0xFF8B5CFF.toInt(), Avatar.NEXULA.baseColor)
         assertEquals(0xFFFFA6CF.toInt(), Avatar.RIYA.baseColor)
+        assertEquals(5, listOf(Avatar.JARVIS, Avatar.NEXULA, Avatar.FRIDAY, Avatar.ULTRON, Avatar.RIYA).map { it.baseColor }.toSet().size)
+    }
+
+    @Test fun speechPitchAndRateMatchRulebookProfiles() {
+        val expected = mapOf(
+            Avatar.JARVIS to (0.92f to 0.90f),
+            Avatar.NEXULA to (1.02f to 1.00f),
+            Avatar.FRIDAY to (1.10f to 1.10f),
+            Avatar.ULTRON to (0.85f to 0.72f),
+            Avatar.RIYA to (0.94f to 1.18f),
+            Avatar.DEVICE to (1.02f to 1.00f)
+        )
+        expected.forEach { (avatar, values) ->
+            assertEquals(values.first, avatar.speechRate, 0.0001f)
+            assertEquals(values.second, avatar.speechPitch, 0.0001f)
+        }
     }
 
     @Test fun deviceMetadataMapsToNexula() {
@@ -102,14 +139,26 @@ class AvatarRolesTest {
         assertEquals(Avatar.NEXULA.allowedTools, Avatar.DEVICE.allowedTools)
     }
 
-    @Test fun originalPersonalityAndTagRuleRemainAnExactPrefix() {
-        originalPrompts.forEach { (avatar, original) ->
+    @Test fun everyPromptRetainsRoleRulesAndUltronIsDarkButPolite() {
+        val roles = mapOf(
+            Avatar.JARVIS to "निजी सचिव",
+            Avatar.NEXULA to "मुख्य दिमाग",
+            Avatar.FRIDAY to "तेज़ मददगार",
+            Avatar.ULTRON to "गहरा सोचने वाला",
+            Avatar.RIYA to "साथी"
+        )
+        roles.forEach { (avatar, role) ->
             val prompt = avatar.personalityPrompt
-            assertTrue("${avatar.name} original prompt changed", prompt.startsWith(original))
             assertTrue("${avatar.name} TAG_RULE missing", prompt.contains("Start EVERY reply with exactly one mood tag"))
-            assertEquals(roleParagraphs.getValue(avatar), prompt.substring(original.length))
-            assertTrue("${avatar.name} ROLE paragraph too long", roleParagraphs.getValue(avatar).trim().split(Regex("\\s+")).size <= 70)
+            assertTrue("${avatar.name} role title missing", prompt.contains(role))
+            assertTrue("${avatar.name} RESPONSE_RULES missing", prompt.endsWith("never switch automatically."))
+            assertTrue("${avatar.name} address missing", prompt.contains(avatar.address))
             assertFalse("${avatar.name} prompt has trailing content", prompt.endsWith(" "))
         }
+        val ultron = Avatar.ULTRON.personalityPrompt
+        assertTrue(ultron.contains("dark, devilish, cold, and philosophically sarcastic"))
+        assertTrue(ultron.contains("Address the user respectfully as") && ultron.contains("सर"))
+        assertTrue(ultron.contains("never threatening or hostile"))
+        assertFalse(ultron.contains("without question"))
     }
 }

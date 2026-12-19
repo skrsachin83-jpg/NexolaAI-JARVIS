@@ -33,3 +33,24 @@ This is a separate review candidate at [nexolaai-worker-v5.9.0.js](./nexolaai-wo
 6. For a controlled test deployment only, set `TTS_DAILY_LIMIT=1`. Default: 100 outbound Gemini TTS calls per IST day. Preflight rejections do not count; a request that receives an upstream Gemini response does count.
 
 **Rollback:** In the same Dashboard editor, paste the previous `cloudflare/worker.js` contents and deploy that prior version again.
+
+
+## Character-personality Worker v5.9.8 candidate
+
+Candidate: `nexolaai-worker-v5.9.8.js` is copied from v5.9.7 and adds avatar-aware chat prompts and routing. It does not change Voice Studio, strict voice lock, voice routing/fallback, wake word, orb/overlay, STT, secrets, or older Worker files.
+
+### Manual deploy (only after separate explicit approval)
+1. Open Cloudflare Dashboard → Workers & Pages → `nexolaai` → Edit code.
+2. Save a recoverable copy of the currently deployed source.
+3. Replace the editor contents with the complete `cloudflare/nexolaai-worker-v5.9.8.js` candidate.
+4. Preserve existing D1/AI bindings, variables, and secrets. Never paste secret values into source or GitHub.
+5. Deploy, then verify `/status` reports version `5.9.8` and `characterPersona: true`.
+6. Test each character and confirm the response JSON includes the normalized `avatar`.
+
+### Rollback
+1. Cloudflare Dashboard → Workers & Pages → `nexolaai` → Deployments; select the last known-good deployment and choose Rollback.
+2. If rollback is unavailable, restore the saved previous Worker source in Edit code and deploy it.
+3. Verify the prior version in `/status`, then run one harmless chat smoke test.
+4. Keep all existing bindings and secrets unchanged.
+
+CI does not deploy this candidate. Production deployment and live tests require separate explicit approval.

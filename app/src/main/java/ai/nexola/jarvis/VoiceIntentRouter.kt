@@ -8,6 +8,7 @@ sealed class VoiceIntent {
     object Weather : VoiceIntent()
     object News : VoiceIntent()
     object SystemCheck : VoiceIntent()
+    data class MapNavigation(val destination: String) : VoiceIntent()
     data class YouTubeSearch(val query: String) : VoiceIntent()
     data class CalendarRead(val range: CalendarReadRange) : VoiceIntent()
     object Silence : VoiceIntent()
@@ -25,6 +26,9 @@ object VoiceIntentRouter {
     )
     private val endSessionWords = Regex(
         "(बातचीत बंद करो|बातचीत बंद|बात बंद करो|लाइव वॉइस बंद करो|लाइव वॉइस बंद|live voice बंद|voice बंद करो|बंद हो जा|बंद हो जाओ|बंद हो जाए|चले जाओ|हट जाओ|गायब हो जाओ|stop listening|stop voice|go away|disappear|end session|end conversation|turn off live voice)", ci
+    )
+    private val characterCallWords = Regex(
+        "(बात करो|से बात|talk to|switch to|call|बुलाओ|बुला दो|आ जाओ|activate|summon|come here|बोलो|बोल रही हूँ|बोल रहा हूँ|i am|मैं.*(?:बोल|हूँ))", ci
     )
     private val dismissWords = Regex(
         "^(बस|cancel|ठीक है|ठीक है धन्यवाद|धन्यवाद|शुक्रिया|thanks|thank you|bye|बाय|जाओ|हो गया|thats all|nothing|कुछ नहीं)$", ci
@@ -164,6 +168,17 @@ object VoiceIntentRouter {
             if (alias == null) null else avatar to alias
         }.sortedByDescending { normalize(it.second).length }
 
+        val navigationDestination = sequenceOf(
+            Regex("""(?:मुझे|मुझको|मेरे को|मेरेको|mujhe|mujhko|mere ko|mereko)\s+(.+?)\s+(?:जाना है|jana hai|ले चलो|le chalo)""", ci),
+            Regex("""(?:navigate to|directions to|take me to|route to|go to)\s+(.+)""", ci),
+            Regex("""(?:रास्ता बताओ|रूट बताओ|नेविगेशन शुरू करो|rasta batao|route batao)\s+(.+)""", ci)
+        ).mapNotNull { it.find(raw)?.groupValues?.getOrNull(1)?.trim() }
+            .firstOrNull { it.isNotBlank() }
+            ?.trimEnd(' ', '.', ',', '!', '?', '।')
+        if (!navigationDestination.isNullOrBlank() && navigationDestination.length <= 120) {
+            return VoiceIntent.MapNavigation(navigationDestination)
+        }
+
         val youtubeQuery = Regex(
             """(?:youtube(?:\s+pe)?|यूट्यूब(?:\s+पर)?)\s+(.+?)\s+(?:chalao|चलाओ|search(?:\s+karo)?|खोजो|dikhao|दिखाओ|play|चलाना)""",
             ci
@@ -186,7 +201,11 @@ object VoiceIntentRouter {
         val fuzzy = if (words <= 3) fuzzyMatches(t) else emptySet()
         val allCandidates = (exactAvatars + fuzzy).toSet()
         val selected = allCandidates.singleOrNull()
-        if (selected != null && sessionActive && OrbBehaviorPolicy.canSwitchCharacter(true, explicitlyNamed = true, requested = selected)) {
+        if (selected != null &&
+            (words <= 3 || characterCallWords.containsMatchIn(t)) &&
+            OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.CHARACTER_NAME) &&
+            OrbBehaviorPolicy.canSwitchCharacter(true, explicitlyNamed = true, requested = selected)
+        ) {
             return VoiceIntent.SwitchAvatar(selected)
         }
 

@@ -35,7 +35,7 @@ class SmartCore(context: Context) {
     }
 
     /** Save a fact only when the user explicitly asks Nexula to remember it. */
-    fun captureMemoryCommand(query: String): String? {
+    fun captureMemoryCommand(query: String, address: String = "सर", displayName: String = "Nexula"): String? {
         val prefixes = listOf(
             "please remember that", "remember that", "remember this",
             "please remember", "remember:",
@@ -46,7 +46,7 @@ class SmartCore(context: Context) {
         val prefix = prefixes.firstOrNull { lower.startsWith(it.lowercase(Locale.ROOT)) }
             ?: return null
         val fact = query.trim().drop(prefix.length).trim().trimStart(':', '-', ' ')
-        if (fact.isBlank()) return "Sir, क्या याद रखना है? कृपया बात भी बताइए।"
+        if (fact.isBlank()) return "$address, क्या याद रखना है? कृपया बात भी बताइए।"
 
         val memories = readMemories()
         memories.put(fact)
@@ -54,10 +54,10 @@ class SmartCore(context: Context) {
         val start = (memories.length() - 50).coerceAtLeast(0)
         for (i in start until memories.length()) trimmed.put(memories.get(i))
         prefs.edit().putString(memoryKey, trimmed.toString()).apply()
-        return "Sir, मैंने यह बात Nexula की इस डिवाइस वाली memory में सेव कर ली है: $fact"
+        return "$address, मैंने यह बात $displayName की इस डिवाइस वाली memory में सेव कर ली है: $fact"
     }
 
-    fun answerMemoryQuestion(query: String): String? {
+    fun answerMemoryQuestion(query: String, address: String = "सर", displayName: String = "Nexula"): String? {
         val q = query.lowercase(Locale.ROOT)
         val asks = listOf(
             "what do you remember", "what have you remembered",
@@ -67,13 +67,13 @@ class SmartCore(context: Context) {
         ).any { q.contains(it) }
         if (!asks) return null
         val memories = getMemories()
-        if (memories.isEmpty()) return "Sir, अभी Nexula की local memory में कोई saved fact नहीं है।"
-        return "Sir, आपने मुझसे ये बातें याद रखने को कहा था:\n" +
+        if (memories.isEmpty()) return "$address, अभी $displayName की local memory में कोई saved fact नहीं है।"
+        return "$address, आपने मुझसे ये बातें याद रखने को कहा था:\n" +
             memories.mapIndexed { index, value -> "${index + 1}. $value" }.joinToString("\n")
     }
 
     /** Delete exactly one locally stored fact selected by a spoken match. */
-    fun forgetMemoryCommand(query: String): String? {
+    fun forgetMemoryCommand(query: String, address: String = "सर", displayName: String = "Nexula"): String? {
         val prefixes = listOf(
             "please forget", "forget that", "forget", "bhool jao", "bhul jao",
             "भूल जाओ", "भुल जाओ", "याद मत रखना", "इसे भूल जाओ"
@@ -83,7 +83,7 @@ class SmartCore(context: Context) {
         val prefix = prefixes.firstOrNull { lower.startsWith(it.lowercase(Locale.ROOT)) }
             ?: return null
         val target = raw.drop(prefix.length).trim().trimStart(':', '-', ' ')
-        if (target.isBlank()) return "Sir, कौन-सी saved memory भूलनी है? उसके बारे में थोड़ा स्पष्ट बताइए।"
+        if (target.isBlank()) return "$address, कौन-सी saved memory भूलनी है? उसके बारे में थोड़ा स्पष्ट बताइए।"
 
         fun key(value: String): String = value.lowercase(Locale.ROOT)
             .replace(Regex("[^\\p{L}\\p{M}\\p{N}\\s]"), " ")
@@ -97,16 +97,16 @@ class SmartCore(context: Context) {
             val saved = key(fact)
             saved == wanted || saved.contains(wanted) || wanted.contains(saved)
         }
-        if (matches.isEmpty()) return "Sir, local memory में “$target” से मिलती कोई saved बात नहीं मिली।"
+        if (matches.isEmpty()) return "$address, local memory में “$target” से मिलती कोई saved बात नहीं मिली।"
         if (matches.size > 1) {
-            return "Sir, एक से अधिक बातें मिल रही हैं। कृपया इनमें से किसे भूलना है, साफ बताइए:\n" +
+            return "$address, एक से अधिक बातें मिल रही हैं। कृपया इनमें से किसे भूलना है, साफ बताइए:\n" +
                 matches.mapIndexed { index, item -> "${index + 1}. ${item.second}" }.joinToString("\n")
         }
         val match = matches.single()
         val updated = JSONArray()
         all.filterNot { it.first == match.first }.forEach { updated.put(it.second) }
         prefs.edit().putString(memoryKey, updated.toString()).apply()
-        return "ठीक है Sir, मैंने इस डिवाइस की Nexula memory से यह saved fact हटा दिया है: ${match.second}"
+        return "ठीक है $address, मैंने इस डिवाइस की $displayName memory से यह saved fact हटा दिया है: ${match.second}"
     }
 
     fun getMemories(): List<String> {
@@ -151,7 +151,7 @@ class SmartCore(context: Context) {
     }
 
     // समय/तारीख वाले सवालों का बिना API जवाब
-    fun answerLocalTime(query: String): String? {
+    fun answerLocalTime(query: String, address: String = "सर"): String? {
         val q = query.lowercase(Locale.ROOT)
 
         val timeWords = listOf(
@@ -184,13 +184,13 @@ class SmartCore(context: Context) {
 
         return when {
             asksTime && asksDate ->
-                "Sir, अभी $time हैं और आज $date है।"
+                "$address, अभी $time हैं और आज $date है।"
 
             asksTime ->
-                "Sir, अभी $time हो रहे हैं।"
+                "$address, अभी $time हो रहे हैं।"
 
             else ->
-                "Sir, आज $date है।"
+                "$address, आज $date है।"
         }
     }
 
@@ -233,7 +233,8 @@ class SmartCore(context: Context) {
     // Worker को पुरानी बातचीत सहित messages भेजना
     fun buildMessages(
         systemPrompt: String,
-        currentMessage: String
+        currentMessage: String,
+        address: String
     ): JSONArray {
         val messages = JSONArray()
 
@@ -251,7 +252,7 @@ class SmartCore(context: Context) {
             - Remember the conversation context provided in messages.
             - Never invent live information.
             - Be concise, intelligent and helpful.
-            - Address the user respectfully as Sir.
+            - Address the user using the selected character address word: $address.
         """.trimIndent()
 
         messages.put(

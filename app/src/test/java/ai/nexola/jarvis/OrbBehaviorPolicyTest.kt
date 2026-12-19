@@ -14,7 +14,7 @@ class OrbBehaviorPolicyTest {
     @Test fun onlyWhitelistedTriggersCanActivateFromIdle() {
         assertTrue(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.NEXULA_WAKE_WORD))
         assertTrue(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.IN_APP_MIC))
-        assertFalse(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.CHARACTER_NAME))
+        assertTrue(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.CHARACTER_NAME))
         assertFalse(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.SHAKE))
         assertFalse(OrbBehaviorPolicy.canActivateFromIdle(OrbBehaviorPolicy.Trigger.SHAKE, shakeEnabled = true))
         assertTrue(OrbBehaviorPolicy.isExactWakeWord("Nexula"))
@@ -29,12 +29,12 @@ class OrbBehaviorPolicyTest {
         assertFalse(OrbBehaviorPolicy.canSwitchCharacter(true, true, Avatar.DEVICE))
     }
 
-    @Test fun hideDeadlineIs2500MsAndNewCallCancelsIt() {
+    @Test fun hideDeadlineIs2000MsAndNewCallCancelsIt() {
         val idleAt = 10_000L
-        assertEquals(12_500L, OrbBehaviorPolicy.hideAt(idleAt))
-        assertFalse(OrbBehaviorPolicy.shouldHide(12_499L, idleAt, true))
-        assertTrue(OrbBehaviorPolicy.shouldHide(12_500L, idleAt, true))
-        assertFalse(OrbBehaviorPolicy.shouldHide(12_500L, idleAt, false))
+        assertEquals(12_000L, OrbBehaviorPolicy.hideAt(idleAt))
+        assertFalse(OrbBehaviorPolicy.shouldHide(11_999L, idleAt, true))
+        assertTrue(OrbBehaviorPolicy.shouldHide(12_000L, idleAt, true))
+        assertFalse(OrbBehaviorPolicy.shouldHide(12_000L, idleAt, false))
     }
 
     @Test fun newCommandInterruptsOnlySpeakingState() {

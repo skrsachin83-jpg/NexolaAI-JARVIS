@@ -158,6 +158,12 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val datingPrompt = intent?.getStringExtra(DatingAssistantActivity.EXTRA_DATING_PROMPT)
+        if (!datingPrompt.isNullOrBlank()) {
+            intent?.removeExtra(DatingAssistantActivity.EXTRA_DATING_PROMPT)
+            showScreen("CHAT")
+            chatView?.setDraftMessage(datingPrompt)
+        }
         if (intent?.getBooleanExtra(CallPickerActivity.EXTRA_CALL_LAUNCH, false) == true) {
             val id = intent.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "JARVIS"
             val source = runCatching { ai.nexola.jarvis.CallSource.valueOf(intent.getStringExtra(CallPickerActivity.EXTRA_CALL_SOURCE) ?: "TILE") }.getOrDefault(ai.nexola.jarvis.CallSource.TILE)
@@ -235,11 +241,11 @@ class MainActivity : Activity() {
 
         val savedHistory = smartCore.getHistory()
         if (savedHistory.isEmpty()) {
-            chatView?.addMessage("Nexula", "Welcome Sir, Nexula is online.", false)
+            chatView?.addMessage(selectedAvatar().displayName, if (selectedAvatar() == ai.nexola.jarvis.Avatar.NEXULA) "Welcome Sir, Nexula is online." else selectedAvatar().bootLine, false)
         } else {
             savedHistory.forEach { (role, content) ->
                 val isUser = role == "user"
-                chatView?.addMessage(if (isUser) "You" else "Nexula", content, isUser)
+                chatView?.addMessage(if (isUser) "You" else selectedAvatar().displayName, content, isUser)
             }
         }
 
@@ -313,6 +319,7 @@ class MainActivity : Activity() {
                         "JARVIS_CALENDAR" -> { showScreen("CHAT"); chatView?.setDraftMessage("मेरे calendar और आज के schedule का सार बताओ।") }
                         "JARVIS_TIMER" -> { showScreen("CHAT"); chatView?.setDraftMessage("अलार्म और टाइमर सेट करने में मदद करो।") }
                         "JARVIS_MEMORY" -> { showScreen("CHAT"); chatView?.setDraftMessage("मेरी saved memory और notes में मदद करो।") }
+                        "JARVIS_DATING" -> startActivity(Intent(this@MainActivity, DatingAssistantActivity::class.java))
                         "FRIDAY_WEB" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस विषय पर ताज़ा web search करो: ") }
                         "FRIDAY_YOUTUBE" -> { showScreen("CHAT"); chatView?.setDraftMessage("YouTube पर खोजो: ") }
                         "FRIDAY_TRANSLATE" -> { showScreen("CHAT"); chatView?.setDraftMessage("इसे translate करो: ") }
@@ -668,7 +675,8 @@ class MainActivity : Activity() {
         wakeConversation = true
         voiceSession = false
         listenAfterSpeech = false
-        awaitingCommand = false
+        // One spoken command is captured after the selected character's greeting.
+        awaitingCommand = true
         sttErrorStreak = 0
         // A model may call only its own character. Missing model IDs are never broadcast.
         val callEvent = if (source == ai.nexola.jarvis.CallSource.WAKE_WORD) ai.nexola.jarvis.CallEvent.fromWakeModel(avatarId) else runCatching { ai.nexola.jarvis.CallEvent(ai.nexola.jarvis.Avatar.valueOf(avatarId.uppercase(Locale.ROOT)), source) }.getOrNull()
@@ -728,7 +736,7 @@ class MainActivity : Activity() {
         sttErrorStreak = 0
 
         chatView?.addMessage("You", message, true)
-        voiceView?.addTranscript("Sir", message, true)
+        voiceView?.addTranscript(selectedAvatar().address, message, true)
 
         if (allowLocalCommands) {
             val startMeetingNotes = Regex(
@@ -758,6 +766,16 @@ class MainActivity : Activity() {
                     voiceView?.addTranscript(intent.avatar.displayName, confirmation, false)
                     speakText(confirmation, quick = true)
                     showToast("${intent.avatar.displayName} Avatar सक्रिय है।")
+                    return
+                }
+                is ai.nexola.jarvis.VoiceIntent.MapNavigation -> {
+                    val opened = openMapNavigation(intent.destination)
+                    val reply = if (opened) {
+                        "सर, ${intent.destination} के लिए Google Maps navigation खोल दिया है। अब Maps आपको live route, दूरी और मोड़ की voice guidance देगा। सुरक्षित तरीके से चलाइए।"
+                    } else {
+                        "सर, Google Maps अभी नहीं खुल पाया। कृपया Maps install या enable करके फिर कोशिश करें।"
+                    }
+                    finishLocalReplyAsAvatar(message, reply, ai.nexola.jarvis.Avatar.JARVIS)
                     return
                 }
                 is ai.nexola.jarvis.VoiceIntent.YouTubeSearch -> {
@@ -808,16 +826,16 @@ class MainActivity : Activity() {
 
             val memoryReply = if (hasAvatarTool(ai.nexola.jarvis.ToolId.MEMORY_SAVE) ||
                 hasAvatarTool(ai.nexola.jarvis.ToolId.MEMORY_DELETE)) {
-                smartCore.forgetMemoryCommand(message)
-                    ?: smartCore.captureMemoryCommand(message)
-                    ?: smartCore.answerMemoryQuestion(message)
+                smartCore.forgetMemoryCommand(message, selectedAvatar().address, selectedAvatar().displayName)
+                    ?: smartCore.captureMemoryCommand(message, selectedAvatar().address, selectedAvatar().displayName)
+                    ?: smartCore.answerMemoryQuestion(message, selectedAvatar().address, selectedAvatar().displayName)
             } else null
             if (memoryReply != null) {
                 finishLocalReply(message, memoryReply)
                 return
             }
     
-            val localReply = smartCore.answerLocalTime(message)
+            val localReply = smartCore.answerLocalTime(message, selectedAvatar().address)
     
             if (localReply != null) {
                 finishLocalReply(message, localReply)
@@ -888,6 +906,35 @@ class MainActivity : Activity() {
         voiceView?.addTranscript(speakerName, reply, false)
 
         speakText(reply)
+    }
+
+    private fun finishLocalReplyAsAvatar(message: String, reply: String, avatar: ai.nexola.jarvis.Avatar) {
+        smartCore.saveTurn(message, reply)
+        chatView?.addMessage(avatar.displayName, reply, false)
+        voiceView?.addTranscript(avatar.address, reply, false)
+        speakText(reply, voiceAvatarOverride = avatar)
+    }
+
+    private fun openMapNavigation(destination: String): Boolean {
+        val navigationUri = Uri.parse("google.navigation:q=" + Uri.encode(destination) + "&mode=d")
+        val mapsIntent = Intent(Intent.ACTION_VIEW, navigationUri).apply {
+            setPackage("com.google.android.apps.maps")
+        }
+        return try {
+            if (mapsIntent.resolveActivity(packageManager) != null) {
+                startActivity(mapsIntent)
+                true
+            } else {
+                val searchUri = Uri.parse("geo:0,0?q=" + Uri.encode(destination))
+                val fallback = Intent(Intent.ACTION_VIEW, searchUri)
+                if (fallback.resolveActivity(packageManager) != null) {
+                    startActivity(fallback)
+                    true
+                } else false
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun finishConversationCycle() {
@@ -984,7 +1031,7 @@ class MainActivity : Activity() {
     private fun getPersonalityInstruction(): String {
         val avatar = selectedAvatar()
         return """
-            You are ${avatar.displayName}, Sir's active AI character.
+            You are ${avatar.displayName}, the user's active AI character.
 
             LANGUAGE:
             - Reply ONLY in Hindi (Devanagari with common English words) or English.
@@ -999,7 +1046,7 @@ class MainActivity : Activity() {
             - Your role title is ${avatar.roleTitle}; your declared strengths are: ${avatar.strengths.joinToString(", ")}.
             - Stay strongest in those specialties. For unrelated requests, help briefly and honestly suggest the more suitable character.
             - Never claim to have executed a phone action, opened an app, changed a setting, or accessed a calendar unless the Android action actually confirms success.
-            - Ultron is analysis-only and must never initiate device actions. Friday focuses on fast discovery/search/translation. Jarvis focuses on secretary and organizer tasks. Nexula coordinates general assistance and available tools.
+            - Ultron is analysis-only and must never initiate device actions. Friday focuses on fast discovery/search/translation. Jarvis focuses on secretary and organizer tasks. The coordinator character handles general assistance and available tools.
             - Tool availability is enforced by the app; do not invent tools or permissions.
             Your name is ${avatar.displayName}. Stay fully in this character's own identity, mannerisms, attitude and conversational style. Never introduce yourself as Nexula unless Nexula is the active character.
 
@@ -1009,7 +1056,7 @@ class MainActivity : Activity() {
             - Maintain context using conversation messages.
             - Keep simple answers short and explain complex topics clearly.
             - Answer directly in the first sentence, without preamble or filler. Use 1–2 short sentences unless more detail is requested.
-            - Never guess. If unsure, reply only: "${avatar.address}, मुझे पता नहीं है।"
+            - Never guess. If unsure, reply only: "${avatar.unknownLine}"
             - Do not repeatedly introduce yourself.
         """.trimIndent()
     }
@@ -1034,7 +1081,8 @@ class MainActivity : Activity() {
 
         val messages = smartCore.buildMessages(
             getPersonalityInstruction(),
-            message
+            message,
+            selectedAvatar().address
         )
 
         val payload = JSONObject()
@@ -1141,7 +1189,7 @@ class MainActivity : Activity() {
         if (!orbOverlay.canShow() && overlayPromptDue()) {
             AlertDialog.Builder(this)
                 .setTitle("Floating Arc Reactor")
-                .setMessage("Background Live Voice में छोटा centered Arc Reactor दिखाने के लिए Display over other apps अनुमति दें। Orb taps या swipes block नहीं करेगा।")
+                .setMessage("Background Live Voice में full-screen cinematic Arc Reactor दिखाने के लिए Display over other apps अनुमति दें। Orb taps या swipes block नहीं करेगा।")
                 .setNegativeButton("अभी नहीं", null)
                 .setPositiveButton("अनुमति दें") { _, _ ->
                     try { startActivity(ai.nexola.jarvis.OrbOverlay.permissionIntent(this)) }
@@ -1424,7 +1472,7 @@ speechRecognizerActive = false
         if (lastRepeatPromptAt != 0L && now - lastRepeatPromptAt < 10_000L) return
         lastRepeatPromptAt = now
         listenAfterSpeech = voiceSession || wakeConversation
-        speakText("सर, दोबारा बोलिए", selectedAvatar(), quick = true)
+        speakText("${selectedAvatar().address}, दोबारा बोलिए", selectedAvatar(), quick = true)
     }
 
     private fun refreshMicTestDisplay() {
@@ -1862,7 +1910,7 @@ speechRecognizerActive = false
         if (!hasAvatarTool(requiredTool)) return null
         val cmd = command.lowercase(Locale.ROOT).trim()
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
-        if (keyguard.isKeyguardLocked) return "Sir, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
+        if (keyguard.isKeyguardLocked) return "${selectedAvatar().address}, phone actions lock screen पर बंद हैं। पहले फोन unlock करें।"
 
         val openWords = listOf(
             "open", "kholo", "khol", "kholna", "khol do",
@@ -1873,14 +1921,14 @@ speechRecognizerActive = false
         if (!confirmed && openWords.any { cmd.contains(it) }) {
             AlertDialog.Builder(this)
                 .setTitle("Confirm app action")
-                .setMessage("Sir, क्या मैं यह app खोलूँ?\n\n" + command)
+                .setMessage("${selectedAvatar().address}, क्या मैं यह app खोलूँ?\n\n" + command)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Confirm") { _, _ ->
                     val result = performPhoneAction(command, confirmed = true)
                     if (result != null) finishLocalReply(command, result)
                 }
                 .show()
-            return "Sir, app खोलने से पहले आपकी पुष्टि माँगी है।"
+            return "${selectedAvatar().address}, app खोलने से पहले आपकी पुष्टि माँगी है।"
         }
 
         deviceActions.handle(command, confirmed)?.let { return it }
@@ -1947,13 +1995,13 @@ speechRecognizerActive = false
                 }
 
                 if (success) {
-                    return "Sir, ${names.first()} खोल दिया है।"
+                    return "${selectedAvatar().address}, ${names.first()} खोल दिया है।"
                 }
 
                 return if (phoneControl.openWebSearch(names.first())) {
-                    "Sir, ${names.first()} के लिए web search खोली है।"
+                    "${selectedAvatar().address}, ${names.first()} के लिए web search खोली है।"
                 } else {
-                    "Sir, ${names.first()} खोलने में समस्या हुई।"
+                    "${selectedAvatar().address}, ${names.first()} खोलने में समस्या हुई।"
                 }
             }
         }
@@ -1961,7 +2009,7 @@ speechRecognizerActive = false
         return when {
             cmd.contains("camera") || cmd.contains("कैमरा") -> {
                 if (phoneControl.openCamera()) {
-                    "Sir, Camera खोल दिया है।"
+                    "${selectedAvatar().address}, Camera खोल दिया है।"
                 } else {
                     "Camera खोलने में समस्या हुई।"
                 }
@@ -1970,7 +2018,7 @@ speechRecognizerActive = false
             cmd.contains("settings") || cmd.contains("setting") ||
                 cmd.contains("सेटिंग") -> {
                 if (phoneControl.openSettings()) {
-                    "Sir, Settings खोल दी हैं।"
+                    "${selectedAvatar().address}, Settings खोल दी हैं।"
                 } else {
                     "Settings खोलने में समस्या हुई।"
                 }
@@ -1979,7 +2027,7 @@ speechRecognizerActive = false
             cmd.contains("gallery") || cmd.contains("photos") ||
                 cmd.contains("गैलरी") || cmd.contains("फोटो") -> {
                 if (phoneControl.openFilePicker()) {
-                    "Sir, Gallery खोल दी है।"
+                    "${selectedAvatar().address}, Gallery खोल दी है।"
                 } else {
                     "Gallery खोलने में समस्या हुई।"
                 }
@@ -1988,7 +2036,7 @@ speechRecognizerActive = false
             cmd.contains("dialer") || cmd.contains("phone app") ||
                 cmd.contains("फोन") || cmd.contains("डायलर") -> {
                 if (phoneControl.openDialer()) {
-                    "Sir, Phone Dialer खोल दिया है।"
+                    "${selectedAvatar().address}, Phone Dialer खोल दिया है।"
                 } else {
                     "Phone Dialer खोलने में समस्या हुई।"
                 }
@@ -2257,7 +2305,7 @@ speechRecognizerActive = false
             "अभी कोई saved conversation नहीं है।"
         } else {
             history.takeLast(30).joinToString("\n\n") { (role, content) ->
-                (if (role == "user") "Sir" else "Nexula") + ": " + content
+                (if (role == "user") selectedAvatar().address else selectedAvatar().displayName) + ": " + content
             }
         }
         AlertDialog.Builder(this)
@@ -2271,7 +2319,7 @@ speechRecognizerActive = false
                     .setPositiveButton("Clear") { _, _ ->
                         smartCore.clearHistory()
                         chatView?.clearMessages()
-                        chatView?.addMessage("Nexula", "Welcome Sir, Nexula is online.", false)
+                        chatView?.addMessage(selectedAvatar().displayName, if (selectedAvatar() == ai.nexola.jarvis.Avatar.NEXULA) "Welcome Sir, Nexula is online." else selectedAvatar().bootLine, false)
                         showToast("Chat history साफ कर दी गई।")
                     }
                     .show()
@@ -2541,7 +2589,7 @@ speechRecognizerActive = false
                     if (bytes.size > 1_000_000) throw IllegalStateException("Text file 1 MB से बड़ी है। छोटी file चुनें।")
                     val content = String(bytes, Charsets.UTF_8).take(60000)
                     runOnUiThread {
-                        sendMessage("Sir, इस document का विश्लेषण करें: $name\n\nDOCUMENT CONTENT:\n$content", allowLocalCommands = false)
+                        sendMessage("${selectedAvatar().address}, इस document का विश्लेषण करें: $name\n\nDOCUMENT CONTENT:\n$content", allowLocalCommands = false)
                     }
                 } else if (mime == "application/pdf" || extension == "pdf") {
                     if (bytes.size > 5_000_000) throw IllegalStateException("PDF 5 MB से बड़ी है। छोटी PDF चुनें।")
@@ -2605,7 +2653,7 @@ speechRecognizerActive = false
             chatView?.showThinking(false)
             chatView?.setInputEnabled(true)
             homeView?.setHudState(JarvisHUD.State.IDLE)
-            chatView?.addMessage("Nexula", answer, false)
+            chatView?.addMessage(selectedAvatar().displayName, answer, false)
             smartCore.saveTurn("Analyze attached PDF: $fileName", answer)
             speakText(answer)
         }
@@ -2637,7 +2685,7 @@ speechRecognizerActive = false
 
     private fun analyzeImage(imageUri: Uri, question: String) {
         visionView?.setAnalysisEnabled(false)
-        visionView?.setAnalysisResult("Sir, image को सुरक्षित रूप से तैयार करके AI Vision को भेज रहा हूँ...")
+        visionView?.setAnalysisResult("${selectedAvatar().address}, image को सुरक्षित रूप से तैयार करके AI Vision को भेज रहा हूँ...")
         thread {
             val answer = try {
                 val source = contentResolver.openInputStream(imageUri)?.use { it.readBytes() }

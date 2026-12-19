@@ -13,8 +13,8 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 
 /**
- * Full-display cinematic HUD. All overlay windows are non-focusable and non-touchable:
- * taps, swipes and gestures continue to the app underneath.
+ * Full-screen cinematic Arc Reactor. The window never takes focus or touch input;
+ * the app underneath remains usable.
  */
 class OrbOverlay(private val ctx: Context) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -34,30 +34,26 @@ class OrbOverlay(private val ctx: Context) {
                 CallFallbackNotifier.post(ctx, OrbStateHolder.snap.avatar.name)
                 return@post
             }
-            val existing = root
-            if (existing != null) {
-                existing.animate().cancel()
-                existing.alpha = 1f
+            root?.let {
+                it.animate().cancel()
+                it.alpha = 1f
                 return@post
             }
 
-            val density = ctx.resources.displayMetrics.density
             val side = (minOf(ctx.resources.displayMetrics.widthPixels,
-                ctx.resources.displayMetrics.heightPixels) * 0.27f).toInt()
+                ctx.resources.displayMetrics.heightPixels) * 0.84f).toInt()
             val frame = FrameLayout(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 isClickable = false
                 isFocusable = false
             }
-            // Keep the wallpaper/app visible; draw only a subtle, compact reactor.
+            frame.addView(AmbientHudView(ctx), FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             frame.addView(OrbView(ctx).apply {
-                alpha = 0.72f
-                maxFps = 24
-                animationSpeed = 0.85f
-            }, FrameLayout.LayoutParams(side, side,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = (72f * density).toInt()
-            })
+                alpha = 1f
+                maxFps = 30
+                animationSpeed = 1.15f
+            }, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
 
             val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 else WindowManager.LayoutParams.TYPE_PHONE
@@ -76,7 +72,7 @@ class OrbOverlay(private val ctx: Context) {
                 wm.addView(frame, lp)
                 root = frame
                 frame.alpha = 0f
-                frame.animate().alpha(1f).setDuration(220L).start()
+                frame.animate().alpha(1f).setDuration(360L).start()
             } catch (e: Exception) {
                 root = null
                 CallDebugLog.record(ctx, "Overlay addView failed: " + e.javaClass.simpleName)

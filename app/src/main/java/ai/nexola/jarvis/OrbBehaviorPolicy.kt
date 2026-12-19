@@ -2,7 +2,7 @@ package ai.nexola.jarvis
 
 /** Pure policy shared by runtime entry points and JVM tests. */
 object OrbBehaviorPolicy {
-    const val ORB_HIDE_DELAY_MS: Long = 2_500L
+    const val ORB_HIDE_DELAY_MS: Long = 2_000L
 
     enum class Trigger { NEXULA_WAKE_WORD, IN_APP_MIC, CHARACTER_NAME, SHAKE }
     enum class VoiceRoute { CLOUD, OFFLINE, SILENT }
@@ -10,7 +10,7 @@ object OrbBehaviorPolicy {
     fun canActivateFromIdle(trigger: Trigger, shakeEnabled: Boolean = false): Boolean = when (trigger) {
         Trigger.NEXULA_WAKE_WORD, Trigger.IN_APP_MIC -> true
         Trigger.SHAKE -> false
-        Trigger.CHARACTER_NAME -> false
+        Trigger.CHARACTER_NAME -> true
     }
 
     fun isExactWakeWord(text: String): Boolean =

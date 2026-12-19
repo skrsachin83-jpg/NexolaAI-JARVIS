@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="1080" height="1080">
+  <title>Nexula app icon</title>
+  <defs>
+    <radialGradient id="bg" gradientUnits="userSpaceOnUse" cx="54" cy="54" r="76">
+      <stop offset="0" stop-color="#0F2F63"/><stop offset="0.5" stop-color="#08183A"/><stop offset="1" stop-color="#020712"/>
+    </radialGradient>
+    <linearGradient id="ring" gradientUnits="userSpaceOnUse" x1="24" y1="24" x2="84" y2="84">
+      <stop offset="0" stop-color="#5CF2FF"/><stop offset="1" stop-color="#2D7BFF"/>
+    </linearGradient>
+    <linearGradient id="nfill" gradientUnits="userSpaceOnUse" x1="39" y1="37" x2="69" y2="71">
+      <stop offset="0" stop-color="#EAFDFF"/><stop offset="0.45" stop-color="#6FE7FF"/><stop offset="1" stop-color="#2F86FF"/>
+    </linearGradient>
+    <filter id="blur2" filterUnits="userSpaceOnUse" x="0" y="0" width="108" height="108"><feGaussianBlur stdDeviation="2.4"/></filter>
+    <filter id="blur1" filterUnits="userSpaceOnUse" x="0" y="0" width="108" height="108"><feGaussianBlur stdDeviation="1.5"/></filter>
+    <filter id="blur3" filterUnits="userSpaceOnUse" x="0" y="0" width="108" height="108"><feGaussianBlur stdDeviation="3.2"/></filter>
+  </defs>
+  <rect width="108" height="108" fill="url(#bg)"/>
+  <circle cx="54" cy="54" r="44" fill="none" stroke="#5CF2FF" stroke-opacity="0.07" stroke-width="0.5"/>
+  <circle cx="54" cy="54" r="51" fill="none" stroke="#5CF2FF" stroke-opacity="0.05" stroke-width="0.5"/>
+  <!-- ring glow + ring -->
+  <g filter="url(#blur2)" fill="none" stroke="url(#ring)" stroke-width="4.2" stroke-linecap="round" opacity="0.75">
+    <path d="M60.45,23.68 A31,31 0 0,1 83.48,63.58"/><path d="M77.04,74.74 A31,31 0 0,1 30.96,74.74"/><path d="M24.52,63.58 A31,31 0 0,1 47.55,23.68"/>
+  </g>
+  <g fill="none" stroke="url(#ring)" stroke-width="2.4" stroke-linecap="round">
+    <path d="M60.45,23.68 A31,31 0 0,1 83.48,63.58"/><path d="M77.04,74.74 A31,31 0 0,1 30.96,74.74"/><path d="M24.52,63.58 A31,31 0 0,1 47.55,23.68"/>
+  </g>
+  <circle cx="54" cy="54" r="26.2" fill="none" stroke="#5CF2FF" stroke-opacity="0.35" stroke-width="0.6"/>
+  <!-- N glow + N -->
+  <path d="M39,71 L39,37 L45.2,37 L62.8,60 L62.8,37 L69,37 L69,71 L62.8,71 L45.2,48 L45.2,71 Z" fill="#3FD0FF" opacity="0.6" filter="url(#blur1)"/>
+  <path d="M39,71 L39,37 L45.2,37 L62.8,60 L62.8,37 L69,37 L69,71 L62.8,71 L45.2,48 L45.2,71 Z" fill="url(#nfill)" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="0.3" stroke-linejoin="round"/>
+  <!-- core node -->
+  <circle cx="54" cy="54" r="7.5" fill="#7DEBFF" opacity="0.45" filter="url(#blur3)"/>
+  <circle cx="54" cy="54" r="3.8" fill="#031024"/>
+  <circle cx="54" cy="54" r="2.3" fill="#FFFFFF"/>
+  <!-- satellites -->
+  <circle cx="54" cy="23" r="3.2" fill="#9FF3FF" opacity="0.6" filter="url(#blur1)"/>
+  <circle cx="54" cy="23" r="1.8" fill="#FFFFFF"/>
+  <circle cx="80.85" cy="69.5" r="1.4" fill="#5CF2FF"/>
+  <circle cx="27.15" cy="69.5" r="1.4" fill="#2D7BFF"/>
+</svg>

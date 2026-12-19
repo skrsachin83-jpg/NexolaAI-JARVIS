@@ -141,9 +141,6 @@ class JarvisController(context: Context, private val host: JarvisHost) {
         onCallEvent(CallEvent(requested, CallSource.BUTTON))
 
     fun onCallEvent(event: CallEvent) {
-        if (event.source == CallSource.VOICE_NAME &&
-            !OrbBehaviorPolicy.shouldDraw(OrbStateHolder.snap.state)
-        ) return
         start()
         avatar = event.avatarId
         main.removeCallbacks(timeout)
@@ -155,8 +152,9 @@ class JarvisController(context: Context, private val host: JarvisHost) {
             OrbStateHolder.setState(OrbState.SPEAKING)
         }, {
             OrbStateHolder.setLevel(0f)
-            OrbStateHolder.setState(OrbState.IDLE)
-            overlay.hide(OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+            OrbStateHolder.setState(OrbState.LISTENING)
+            host.startListening()
+            main.postDelayed(timeout, 9_000L)
         })
     }
 
@@ -201,6 +199,35 @@ class JarvisController(context: Context, private val host: JarvisHost) {
                 dismiss()
             }
             VoiceIntent.Dismiss -> dismiss()
+            is VoiceIntent.MapNavigation -> {
+                val destination = android.net.Uri.encode(intent.destination)
+                val opened = try {
+                    val navigation = Intent(
+                        Intent.ACTION_VIEW,
+                        android.net.Uri.parse("google.navigation:q=$destination&mode=d")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (navigation.resolveActivity(app.packageManager) != null) {
+                        app.startActivity(navigation)
+                        true
+                    } else {
+                        val search = Intent(
+                            Intent.ACTION_VIEW,
+                            android.net.Uri.parse("geo:0,0?q=$destination")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (search.resolveActivity(app.packageManager) != null) {
+                            app.startActivity(search)
+                            true
+                        } else false
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+                say(
+                    if (opened) "${avatar.address}, Google Maps में ${intent.destination} का रास्ता खोल दिया है।"
+                    else "${avatar.address}, अभी Maps नहीं खुल पाया। कृपया destination का नाम दोबारा बोलें।",
+                    if (opened) OrbMood.CALM else OrbMood.SERIOUS
+                )
+            }
             VoiceIntent.Time -> {
                 val now = Date()
                 val tm = SimpleDateFormat("h:mm", Locale.ENGLISH).format(now)
@@ -276,7 +303,7 @@ class JarvisController(context: Context, private val host: JarvisHost) {
 
     // ---------- helpers ----------
 
-    private fun say(text: String, mood: OrbMood, holo: HoloData? = null, follow: Boolean = true) {
+    private fun say(text: String, mood: OrbMood, holo: HoloData? = null, follow: Boolean = false) {
         main.removeCallbacks(timeout)
         OrbStateHolder.setMood(mood)
         if (holo != null) OrbStateHolder.postHolo(holo)
@@ -289,8 +316,8 @@ class JarvisController(context: Context, private val host: JarvisHost) {
                 host.startListening()
                 main.postDelayed(timeout, 9000)
             } else {
-                OrbStateHolder.setState(OrbState.IDLE)
-                overlay.hide(OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
+                // Keep the called reactor visible briefly after the spoken result, without reopening the mic.
+                OrbStateHolder.setState(OrbState.SPEAKING)
                 main.postDelayed(timeout, OrbBehaviorPolicy.ORB_HIDE_DELAY_MS)
             }
         })

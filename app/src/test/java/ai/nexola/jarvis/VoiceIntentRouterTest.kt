@@ -6,9 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceIntentRouterTest {
-    @Test fun idleCharacterNameDoesNotWakeOrSwitch() {
-        assertTrue(VoiceIntentRouter.route("Jarvis").let { it is VoiceIntent.Chat })
-        assertTrue(VoiceIntentRouter.route("Riya").let { it is VoiceIntent.Chat })
+    @Test fun explicitCharacterNameSummonsOnlyThatCharacter() {
+        assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("Jarvis") as VoiceIntent.SwitchAvatar).avatar)
+        assertEquals(Avatar.RIYA, (VoiceIntentRouter.route("Riya") as VoiceIntent.SwitchAvatar).avatar)
+        assertTrue(VoiceIntentRouter.route("meri jaan") is VoiceIntent.Chat)
     }
 
     @Test fun riyaRequiresHerExplicitName() {
@@ -35,7 +36,7 @@ class VoiceIntentRouterTest {
         assertTrue(Avatar.FRIDAY.personalityPrompt.contains("lightly sassy"))
         assertTrue(Avatar.FRIDAY.personalityPrompt.contains("playful energy"))
         assertTrue(Avatar.ULTRON.personalityPrompt.contains("philosophically sarcastic"))
-        assertTrue(Avatar.ULTRON.personalityPrompt.contains("playful and non-threatening"))
+        assertTrue(Avatar.ULTRON.personalityPrompt.contains("never threatening or hostile"))
         assertEquals("सर", Avatar.ULTRON.address)
         assertTrue(Avatar.ULTRON.wakeLines.first().contains("सर"))
         assertTrue(Avatar.ULTRON.speechPitch > 0.7f)
@@ -119,7 +120,7 @@ class VoiceIntentRouterTest {
     @Test fun fuzzyLatinNamesAndHindiSentencesSwitchOnlyInsideSession() {
         assertEquals(Avatar.ULTRON, (VoiceIntentRouter.route("oltron से बात करो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
         assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("Jarvix बोलो", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
-        assertTrue(VoiceIntentRouter.route("Jarvix", sessionActive = false) is VoiceIntent.Chat)
+        assertEquals(Avatar.JARVIS, (VoiceIntentRouter.route("Jarvix", sessionActive = false) as VoiceIntent.SwitchAvatar).avatar)
     }
 
     @Test fun everyObservedMisrecognitionMapsToItsCharacter() {
@@ -153,12 +154,16 @@ class VoiceIntentRouterTest {
         VoiceIntentRouter.setLearnedAliases(emptyMap())
     }
 
-    @Test fun learnedAliasesOnlySwitchDuringAnActiveSession() {
+    @Test fun learnedAliasesCanSummonFromAnExplicitSpeechTranscript() {
         VoiceIntentRouter.setLearnedAliases(emptyMap())
         assertTrue(VoiceIntentRouter.addLearnedAlias(Avatar.RIYA, "riyanew"))
-        assertTrue(VoiceIntentRouter.route("riyanew", sessionActive = false) is VoiceIntent.Chat)
+        assertEquals(Avatar.RIYA, (VoiceIntentRouter.route("riyanew", sessionActive = false) as VoiceIntent.SwitchAvatar).avatar)
         assertEquals(Avatar.RIYA, (VoiceIntentRouter.route("riyanew", sessionActive = true) as VoiceIntent.SwitchAvatar).avatar)
         VoiceIntentRouter.setLearnedAliases(emptyMap())
+    }
+
+    @Test fun longTaskThatMentionsAvatarNameDoesNotSwitchByAccident() {
+        assertTrue(VoiceIntentRouter.route("Jarvis please set an alarm for seven").let { it is VoiceIntent.Chat })
     }
 
     @Test fun fuzzyTieAndOrdinaryWordsNeverSwitch() {
