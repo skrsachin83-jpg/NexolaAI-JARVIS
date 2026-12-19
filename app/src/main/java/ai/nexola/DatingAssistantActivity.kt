@@ -53,7 +53,7 @@ class DatingAssistantActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "Nexula Dating Finder"
+        title = "Jarvis Instagram Assistant"
         buildUi()
         refreshSavedProfiles()
         renderConversation()
@@ -82,9 +82,9 @@ class DatingAssistantActivity : Activity() {
         }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(page) }
         setContentView(scroll)
-        page.addView(label("N E X U L A   /   D A T I N G", 13f, cyan, true))
-        page.addView(label("Conversation workspace", 24f, primary, true).apply { setPadding(0, dp(5), 0, dp(3)) })
-        page.addView(label("एक ही जगह प्रोफाइल, बातचीत और Nexula के जवाब।", 12f, muted))
+        page.addView(label("J A R V I S   /   I N S T A G R A M", 13f, cyan, true))
+        page.addView(label("Instagram Relationship Assistant", 24f, primary, true).apply { setPadding(0, dp(5), 0, dp(3)) })
+        page.addView(label("प्रोफाइल समझें, बातचीत का संदर्भ रखें और Jarvis से सही जवाब तैयार करें।", 12f, muted))
         page.addView(section("PLATFORM"))
         var openButton: Button? = null
         page.addView(chipRow(platforms, selectedPlatform) {
@@ -156,6 +156,7 @@ class DatingAssistantActivity : Activity() {
             setOnClickListener { draftReplyFromIncoming() }
         })
         page.addView(actionButton("CREATE FIRST MESSAGE").apply { setOnClickListener { requestDraft(false, "") } })
+        page.addView(actionButton("ANALYZE PUBLIC PROFILE").apply { setOnClickListener { requestDraft(false, "", true) } })
 
         page.addView(section("NEXULA DRAFT"))
         draftView = label("आपका message draft यहाँ दिखाई देगा।", 14f, primary)
@@ -323,7 +324,7 @@ class DatingAssistantActivity : Activity() {
                 val wrapper = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; gravity = if (fromUser) Gravity.END else Gravity.START
                 }
-                wrapper.addView(label(if (fromUser) "YOU" else "NEXULA", 9f, cyan, true))
+                wrapper.addView(label(if (fromUser) "YOU" else "JARVIS", 9f, cyan, true))
                 wrapper.addView(bubble)
                 conversationArea.addView(wrapper, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -348,13 +349,13 @@ class DatingAssistantActivity : Activity() {
         requestDraft(true, incoming)
     }
 
-    private fun requestDraft(isReply: Boolean, incoming: String) {
+    private fun requestDraft(isReply: Boolean, incoming: String, isAnalysis: Boolean = false) {
         if (busy) return
         val profile = selectedProfile() ?: run { showStatus("पहले shortlist से profile चुनें।"); return }
         if (isReply && incoming.isBlank()) { showStatus("जवाब का text खाली है।"); return }
-        val prompt = makePrompt(isReply, profile, incoming)
-        busy = true; showStatus("Nexula सोच रही है…")
-        draftView.text = "Nexula आपके लिए natural, respectful message तैयार कर रही है…"
+        val prompt = makePrompt(isReply, profile, incoming, isAnalysis)
+        busy = true; showStatus("Jarvis सोच रहा है…")
+        draftView.text = "Jarvis आपके लिए प्रोफाइल विश्लेषण या natural reply तैयार कर रहा है…"
         copyButton.isEnabled = false
         Thread {
             val result = runCatching { askDatingWorker(prompt, profile) }
@@ -373,7 +374,7 @@ class DatingAssistantActivity : Activity() {
                 persistProfile(profile)
                 if (isReply && selectedProfileId == profile.optString("id")) replyInput.text.clear()
                 renderConversation()
-                showStatus("Draft तैयार है। Review करें, फिर Copy करके official app में भेजें।")
+                showStatus(if (isAnalysis) "प्रोफाइल विश्लेषण तैयार है। तथ्य और सुझाव review करें।" else "Draft तैयार है। Review करें, फिर Copy करके official app में भेजें।")
             }
         }.start()
     }
@@ -387,17 +388,19 @@ class DatingAssistantActivity : Activity() {
             UUID.randomUUID().toString().also { profile.put("conversationId", it) }
         }
         val systemPrompt = """
-            You are Nexula, a respectful dating conversation assistant.
+            You are Jarvis, the user's respectful Instagram relationship assistant.
             Reply in natural Hindi/Hinglish or English matching the user's language.
-            Draft concise, authentic messages. Never pressure, manipulate, impersonate,
-            mass-message, invent facts, or claim to have sent anything.
-            The user reviews and sends every message manually.
+            Be a thoughtful gentleman: concise, confident, warm and context-aware.
+            For profile analysis, use only public details manually supplied by the user.
+            Do not infer private facts, sensitive traits, mental health, or certain personality.
+            Never pressure, manipulate, impersonate, mass-message, invent facts,
+            or claim to have sent anything. The user reviews and sends every message manually.
             Keep context only for this selected profile's conversation.
         """.trimIndent()
         val messages = JSONArray().put(JSONObject().put("role", "user").put("content", message))
         val payload = JSONObject()
             .put("userId", userId).put("conversationId", conversationId)
-            .put("avatar", "nexula").put("systemPrompt", systemPrompt)
+            .put("avatar", "jarvis").put("systemPrompt", systemPrompt)
             .put("message", message).put("messages", messages)
         val conn = URL("$api/chat").openConnection() as HttpURLConnection
         try {
@@ -418,13 +421,24 @@ class DatingAssistantActivity : Activity() {
         } finally { conn.disconnect() }
     }
 
-    private fun makePrompt(reply: Boolean, profile: JSONObject, incoming: String): String {
-        val task = if (reply) "सामने वाले के नवीनतम message का जवाब" else "पहला conversation starter"
+    private fun makePrompt(reply: Boolean, profile: JSONObject, incoming: String, analysis: Boolean = false): String {
+        val task = when {
+            analysis -> "दिए गए सार्वजनिक प्रोफाइल विवरण का संक्षिप्त और तथ्य-आधारित विश्लेषण"
+            reply -> "सामने वाले के नवीनतम message का जवाब"
+            else -> "पहला conversation starter"
+        }
         return buildString {
-            append("Dating conversation for ${profile.optString("platform")}. ")
+            append("Instagram relationship assistant. ")
             append("Style: $selectedMode. Task: $task. ")
             append("Chosen public profile details: ${profile.optString("name")}. ${profile.optString("bio")}. ")
             append("My interests: ${profile.optString("myInterests")}. Intention: ${profile.optString("intent")}. ")
+            if (analysis) {
+                append("Analyze only the supplied public details. Give: (1) visible interests/topics, ")
+                append("(2) genuine common-ground opportunities, (3) 2 respectful conversation openers, ")
+                append("(4) what remains unknown. Do not diagnose personality or infer sensitive/private traits. ")
+                append("Keep it concise in simple Hindi/Hinglish. Clearly label observations as tentative. ")
+                return@buildString
+            }
             val history = profile.optJSONArray("history") ?: JSONArray()
             if (history.length() > 0) {
                 append("Recent conversation context: ")
