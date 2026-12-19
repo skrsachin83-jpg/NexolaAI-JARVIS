@@ -533,6 +533,7 @@ class OfflineAvatarVoiceStudioActivity : Activity(), TextToSpeech.OnInitListener
     private data class VoiceSpec(val language: String, val pitch: Float, val rate: Float, val target: String)
     private fun speakingStyleFor(avatar: String): String = when (avatar) {
         "JARVIS" -> "A mature, refined British male AI butler. Deep, warm, composed voice with crisp articulation and natural British pronunciation. Speak calmly and intelligently, with measured pacing and subtle emotional expression. Maintain a courteous, discreet, confident and analytical manner. Address the user respectfully as Sir. In Hindi and Hinglish, retain the same polished, gentlemanly personality. Avoid robotic delivery, exaggerated drama, shouting, excessive enthusiasm and overly theatrical accents."
+        "ULTRON" -> "A commanding masculine baritone, darker and more forceful than JARVIS, with dense low-mid resonance, controlled metallic edge and a trace of restrained grit. Keep the voice natural, articulate and dynamically expressive in Hindi and English; use deliberate pauses and precise consonants. Convey formidable intelligence and calm authority, not shouting. Never distorted, gravelly, muffled, monotone or cartoonish."
         else -> "इस character की अलग speaking-style profile अगले चरण में तय होगी।"
     }
     private fun specFor(avatar: String) = when (avatar) {
