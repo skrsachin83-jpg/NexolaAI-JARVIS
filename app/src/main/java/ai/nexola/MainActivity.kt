@@ -75,6 +75,7 @@ class MainActivity : Activity() {
     private lateinit var appDiscovery: AppDiscovery
     private lateinit var deviceActions: NexulaDeviceActions
     private lateinit var smartLifeTools: NexulaSmartLifeTools
+    private lateinit var agentEngine: ai.nexola.jarvis.AgentEngine
     private lateinit var root: FrameLayout
 
     private var homeView: JarvisHomeView? = null
@@ -227,6 +228,7 @@ class MainActivity : Activity() {
         appDiscovery = AppDiscovery(this)
         deviceActions = NexulaDeviceActions(this, appDiscovery, phoneControl)
         smartLifeTools = NexulaSmartLifeTools(this)
+        agentEngine = createAgentEngine()
 
         configureHumanVoice()
 
@@ -826,6 +828,8 @@ class MainActivity : Activity() {
                 }
                 else -> Unit
             }
+            if (routeAgentRequest(message)) return
+
             val smartLifeTool = smartLifeToolFor(message)
             if (smartLifeTool != null && hasAvatarTool(smartLifeTool) &&
                 smartLifeTools.handle(message) { reply -> finishLocalReply(message, reply) }
@@ -902,6 +906,133 @@ class MainActivity : Activity() {
                     finishConversationCycle()
                 }
             }
+        }
+    }
+
+    private fun createAgentEngine(): ai.nexola.jarvis.AgentEngine {
+        val adapters = mutableMapOf<ai.nexola.jarvis.ToolId, ai.nexola.jarvis.AgentActionAdapter>()
+        val phoneAdapter = ai.nexola.jarvis.AgentActionAdapter { action, complete ->
+            val command = (action as? ai.nexola.jarvis.AgentAction.PhoneCommand)?.command
+            val reply = command?.let { performPhoneAction(it, confirmed = true) }
+            complete(ai.nexola.jarvis.AgentActionResult(reply != null, reply ?: "यह phone action उपलब्ध नहीं है।"))
+        }
+        listOf(
+            ai.nexola.jarvis.ToolId.SET_TIMER, ai.nexola.jarvis.ToolId.SET_ALARM,
+            ai.nexola.jarvis.ToolId.OPEN_APP, ai.nexola.jarvis.ToolId.FLASHLIGHT,
+            ai.nexola.jarvis.ToolId.VOLUME, ai.nexola.jarvis.ToolId.DIAL,
+            ai.nexola.jarvis.ToolId.SMS_COMPOSE, ai.nexola.jarvis.ToolId.BATTERY_READ
+        ).forEach { adapters[it] = phoneAdapter }
+
+        val smartLifeAdapter = ai.nexola.jarvis.AgentActionAdapter { action, complete ->
+            val command = (action as? ai.nexola.jarvis.AgentAction.SmartLifeCommand)?.command
+            val handled = command?.let { raw ->
+                smartLifeTools.handle(raw) { reply ->
+                    val success = !reply.contains("नहीं मिल", true) &&
+                        !reply.contains("समस्या", true) &&
+                        !reply.contains("अनुमति नहीं", true) &&
+                        !reply.contains("नहीं खुल", true)
+                    complete(ai.nexola.jarvis.AgentActionResult(success, reply))
+                }
+            } ?: false
+            if (!handled) complete(ai.nexola.jarvis.AgentActionResult(false, "यह Smart Life action उपलब्ध नहीं है।"))
+        }
+        listOf(
+            ai.nexola.jarvis.ToolId.WEATHER_SEARCH, ai.nexola.jarvis.ToolId.LOCATION_READ,
+            ai.nexola.jarvis.ToolId.NAVIGATION, ai.nexola.jarvis.ToolId.CALENDAR_READ,
+            ai.nexola.jarvis.ToolId.CALENDAR_WRITE
+        ).forEach { adapters[it] = smartLifeAdapter }
+
+        val memoryAdapter = ai.nexola.jarvis.AgentActionAdapter { action, complete ->
+            val command = (action as? ai.nexola.jarvis.AgentAction.MemoryCommand)?.command
+            val reply = command?.let {
+                smartCore.forgetMemoryCommand(it, selectedAvatar().address, selectedAvatar().displayName)
+                    ?: smartCore.captureMemoryCommand(it, selectedAvatar().address, selectedAvatar().displayName)
+                    ?: smartCore.answerMemoryQuestion(it, selectedAvatar().address, selectedAvatar().displayName)
+            }
+            complete(ai.nexola.jarvis.AgentActionResult(reply != null, reply ?: "Memory command समझ नहीं आया।"))
+        }
+        listOf(ai.nexola.jarvis.ToolId.MEMORY_SAVE, ai.nexola.jarvis.ToolId.MEMORY_DELETE)
+            .forEach { adapters[it] = memoryAdapter }
+
+        val searchAdapter = ai.nexola.jarvis.AgentActionAdapter { action, complete ->
+            val search = (action as? ai.nexola.jarvis.AgentAction.SearchCommand)?.query.orEmpty()
+            val tool = action.toolId
+            val opened = if (tool == ai.nexola.jarvis.ToolId.YOUTUBE_SEARCH) {
+                phoneControl.openYouTubeSearch(search)
+            } else {
+                phoneControl.openWebSearch(search)
+            }
+            complete(ai.nexola.jarvis.AgentActionResult(opened,
+                if (opened) "Search results खोल दिए हैं।" else "Search अभी नहीं खुल पाया।"))
+        }
+        listOf(ai.nexola.jarvis.ToolId.YOUTUBE_SEARCH, ai.nexola.jarvis.ToolId.WEB_SEARCH)
+            .forEach { adapters[it] = searchAdapter }
+
+        val screenAdapter = ai.nexola.jarvis.AgentActionAdapter { action, complete ->
+            val succeeded = when (action.toolId) {
+                ai.nexola.jarvis.ToolId.FILE_ANALYSIS -> { chooseDocument(); true }
+                ai.nexola.jarvis.ToolId.VISION_ANALYZE -> { showScreen("VISION"); true }
+                ai.nexola.jarvis.ToolId.MEETING_NOTES -> { requestMeetingNotesStart(); true }
+                ai.nexola.jarvis.ToolId.DEVICE_SETTINGS -> phoneControl.openSettings()
+                else -> false
+            }
+            complete(ai.nexola.jarvis.AgentActionResult(succeeded,
+                if (succeeded) "स्थानीय सुविधा खोल दी गई।" else "स्थानीय सुविधा नहीं खुल पाई।"))
+        }
+        listOf(
+            ai.nexola.jarvis.ToolId.FILE_ANALYSIS, ai.nexola.jarvis.ToolId.VISION_ANALYZE,
+            ai.nexola.jarvis.ToolId.MEETING_NOTES, ai.nexola.jarvis.ToolId.DEVICE_SETTINGS
+        ).forEach { adapters[it] = screenAdapter }
+
+        return ai.nexola.jarvis.AgentEngine(adapters = adapters)
+    }
+
+    private fun routeAgentRequest(message: String): Boolean {
+        when (val preparation = agentEngine.prepare(message, selectedAvatar())) {
+            ai.nexola.jarvis.AgentPreparation.NotHandled -> return false
+            is ai.nexola.jarvis.AgentPreparation.Blocked -> {
+                finishLocalReply(message, "${selectedAvatar().address}, ${preparation.reason}।")
+                return true
+            }
+            is ai.nexola.jarvis.AgentPreparation.Ready -> {
+                val prepared = preparation.prepared
+                val authorization = agentEngine.authorization(prepared, selectedAvatar(), confirmed = false)
+                if (authorization == ai.nexola.jarvis.Authorization.CONFIRMATION_REQUIRED) {
+                    AlertDialog.Builder(this)
+                        .setTitle("कार्रवाई की पुष्टि")
+                        .setMessage("${selectedAvatar().address}, क्या मैं यह कार्रवाई करूँ?\n\n${prepared.action.toolId.name}")
+                        .setNegativeButton("रद्द करें") { _, _ ->
+                            agentEngine.recordCancelled(prepared, System.currentTimeMillis())
+                        }
+                        .setPositiveButton("पुष्टि करें") { _, _ -> executeAgentAction(prepared, confirmed = true, message) }
+                        .show()
+                    return true
+                }
+                if (authorization != ai.nexola.jarvis.Authorization.ALLOW) {
+                    finishLocalReply(message, "${selectedAvatar().address}, इस character को इस कार्रवाई की अनुमति नहीं है।")
+                    return true
+                }
+                executeAgentAction(prepared, confirmed = false, message)
+                return true
+            }
+        }
+    }
+
+    private fun executeAgentAction(
+        prepared: ai.nexola.jarvis.AgentPreparedAction,
+        confirmed: Boolean,
+        originalMessage: String
+    ) {
+        val avatarAtApproval = selectedAvatar()
+        val result = agentEngine.execute(
+            prepared, avatarAtApproval, confirmed, System.currentTimeMillis()
+        ) { actionResult ->
+            runOnUiThread {
+                finishLocalReply(originalMessage, actionResult.message)
+            }
+        }
+        if (result != ai.nexola.jarvis.Authorization.ALLOW) {
+            finishLocalReply(originalMessage, "कार्रवाई की अनुमति नहीं मिली।")
         }
     }
 
