@@ -54,3 +54,12 @@ Candidate: `nexolaai-worker-v5.9.8.js` is copied from v5.9.7 and adds avatar-awa
 4. Keep all existing bindings and secrets unchanged.
 
 CI does not deploy this candidate. Production deployment and live tests require separate explicit approval.
+
+
+## Friday Business Manager Worker integration
+- `worker.js` includes the Friday Business route dispatcher.
+- `friday-business-router.js` dispatches `POST /business/auth` and `/business/v1/*`.
+- `friday-business-auth.js` exchanges a dedicated owner token for a 20-minute HMAC-signed session, with D1-backed login throttling. It does not reuse Voice Studio `ADMIN_TOKEN`.
+- `friday-business-bridge.js` proxies only allowlisted SANDAR API routes. Every write requires `confirmed: true`.
+- Required Worker secrets: `BUSINESS_OWNER_TOKEN` (32+ chars), `BUSINESS_SESSION_SECRET` (32+ chars), and `SANDAR_API_KEY`. Required variable: `SANDAR_API_BASE=https://sandar.wuaze.com/api.php`.
+- Do not deploy until secrets are configured and deployment is explicitly approved. Existing D1 and Workers AI bindings, compatibility date and other API routes are preserved.

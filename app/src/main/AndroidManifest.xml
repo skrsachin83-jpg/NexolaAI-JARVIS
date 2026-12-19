@@ -42,6 +42,11 @@
         android:usesCleartextTraffic="false">
 
         <activity
+            android:name=".FridayBusinessActivity"
+            android:exported="false"
+            android:label="Friday Business Manager" />
+
+        <activity
             android:name=".DatingAssistantActivity"
             android:exported="false"
             android:label="JARVIS Dating Assistant" />

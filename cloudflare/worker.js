@@ -1,3 +1,5 @@
+import { handleFridayBusinessRoutes } from "./friday-business-router.js";
+
 // NexolaAI Cloudflare Worker — single-file build
 // Bindings: env.AI (Workers AI), env.DB (D1)
 // Secrets: ADMIN_TOKEN (Voice Studio, 16+ chars), GEMINI_API_KEY, CLAUDE_API_KEY (or ANTHROPIC_API_KEY),
@@ -1221,6 +1223,24 @@ export default {
     }
 
     if (ADMIN_PATHS.has(url.pathname)) return await handleAdmin(request, env, url);
+
+    const isFridayBusinessRoute = url.pathname === "/business/auth" || url.pathname.startsWith("/business/v1/");
+    if (isFridayBusinessRoute) {
+      if (!env.DB) return json({ error: "D1 database binding missing" }, 503, cors);
+      try {
+        await ensureSchema(env);
+        const businessIp = request.headers.get("CF-Connecting-IP") || "unknown";
+        const businessQuota = await rateLimit(env, businessIp, "business");
+        if (!businessQuota.allowed) {
+          return json({ error: "Friday Business API hourly request limit reached.", code: "BUSINESS_RATE_LIMIT" }, 429, cors);
+        }
+        const fridayBusinessResponse = await handleFridayBusinessRoutes(request, env, cors);
+        if (fridayBusinessResponse) return fridayBusinessResponse;
+      } catch (error) {
+        console.error("Friday Business route failed:", scrub(error?.message));
+        return json({ error: "Friday Business service unavailable." }, 503, cors);
+      }
+    }
 
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/status")) {
       if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "Origin not allowed" }, 403, cors);

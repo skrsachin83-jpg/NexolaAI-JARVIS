@@ -164,6 +164,12 @@ class MainActivity : Activity() {
             showScreen("CHAT")
             chatView?.setDraftMessage(datingPrompt)
         }
+        val fridayPrompt = intent?.getStringExtra(FridayBusinessActivity.EXTRA_FRIDAY_PROMPT)
+        if (!fridayPrompt.isNullOrBlank()) {
+            intent?.removeExtra(FridayBusinessActivity.EXTRA_FRIDAY_PROMPT)
+            showScreen("CHAT")
+            chatView?.setDraftMessage(fridayPrompt)
+        }
         if (intent?.getBooleanExtra(CallPickerActivity.EXTRA_CALL_LAUNCH, false) == true) {
             val id = intent.getStringExtra(WakeWordService.EXTRA_AVATAR_ID) ?: "JARVIS"
             val source = runCatching { ai.nexola.jarvis.CallSource.valueOf(intent.getStringExtra(CallPickerActivity.EXTRA_CALL_SOURCE) ?: "TILE") }.getOrDefault(ai.nexola.jarvis.CallSource.TILE)
@@ -320,6 +326,7 @@ class MainActivity : Activity() {
                         "JARVIS_TIMER" -> { showScreen("CHAT"); chatView?.setDraftMessage("अलार्म और टाइमर सेट करने में मदद करो।") }
                         "JARVIS_MEMORY" -> { showScreen("CHAT"); chatView?.setDraftMessage("मेरी saved memory और notes में मदद करो।") }
                         "JARVIS_DATING" -> startActivity(Intent(this@MainActivity, DatingAssistantActivity::class.java))
+                        "FRIDAY_BUSINESS" -> startActivity(Intent(this@MainActivity, FridayBusinessActivity::class.java))
                         "FRIDAY_WEB" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस विषय पर ताज़ा web search करो: ") }
                         "FRIDAY_YOUTUBE" -> { showScreen("CHAT"); chatView?.setDraftMessage("YouTube पर खोजो: ") }
                         "FRIDAY_TRANSLATE" -> { showScreen("CHAT"); chatView?.setDraftMessage("इसे translate करो: ") }
