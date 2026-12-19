@@ -3,12 +3,12 @@ import { handleFridayBusinessRoutes } from "./friday-business-router.js";
 // NexolaAI Cloudflare Worker — single-file build
 // Bindings: env.AI (Workers AI), env.DB (D1)
 // Secrets: ADMIN_TOKEN (Voice Studio, 16+ chars), GEMINI_API_KEY, CLAUDE_API_KEY (or ANTHROPIC_API_KEY),
-//          OPENAI_API_KEY, DEEPGRAM_API_KEY, ELEVENLABS_API_KEY, TAVILY_API_KEY
-// Vars: ALLOWED_ORIGINS, ELEVENLABS_VOICE_ID and optional model/route/limit variables.
+//          OPENAI_API_KEY, NVIDIA_API_KEY, DEEPGRAM_API_KEY, ELEVENLABS_API_KEY, TAVILY_API_KEY
+// Vars: ALLOWED_ORIGINS, ELEVENLABS_VOICE_ID, optional NVIDIA_MODEL/NVIDIA_DAILY_LIMIT and other model/route/limit variables.
 // Routes: GET /, GET /status, POST /chat, /tts, /tts-human, /stt, /vision, /document,
 //         GET /voice-studio and POST /voice-state|design|test|save (admin token only)
 
-const VERSION = "5.8.8";
+const VERSION = "5.9.9";
 const MAX_MSG_CHARS = 6000;
 const MAX_HISTORY = 20;
 const MAX_TTS_CHARS = 800;
@@ -19,7 +19,7 @@ const RATE_WINDOW_SEC = 3600;
 
 const SYSTEM_PROMPT =
   "तुम Nexula हो, उपयोगकर्ता के लिए एक उच्च-क्षमता वाला व्यक्तिगत AI सहायक, जिसकी कार्यशैली Tony Stark के JARVIS जैसी composed, intelligent और discreet है। " +
-  "उपयोगकर्ता को सम्मानपूर्वक \"Sir\" कहो। सामान्यतः हिंदी में उत्तर दो; उपयोगकर्ता जिस भाषा में बात करे, उसी भाषा में स्वाभाविक रूप से उत्तर दो। " +
+  "उपयोगकर्ता को सम्मानपूर्वक \"Sir\" कहो। केवल हिंदी (देवनागरी में, सामान्य English शब्दों के साथ) या English में उत्तर दो; किसी अन्य भाषा या लिपि में कभी उत्तर मत दो। " +
   "बातचीत का उपलब्ध संदर्भ बनाए रखो, पहले से दी गई जानकारी दोबारा मत पूछो, और अगले उपयोगी कदम का अनुमान लगाकर जरूरत पड़ने पर proactive सुझाव दो। " +
   "उत्तर सटीक, स्पष्ट और परिस्थिति के अनुसार संक्षिप्त रखो; जटिल काम में व्यवस्थित विस्तार दो। " +
   "वास्तविक समय के डेटा, फोन की स्थिति, फाइलों या बाहरी कार्रवाइयों के बारे में तभी दावा करो जब संबंधित टूल/डेटा से पुष्टि हुई हो। " +
@@ -32,13 +32,13 @@ const MATH_RE = /गणित|math|कैलकुलेट|calculate|हल क
 const WRITE_RE = /विश्लेषण|analy[sz]e|तुलना|compare|विस्तार|detail|essay|निबंध|step by step|reasoning|रिपोर्ट|report|सारांश|summar/i;
 const HEAVY_ROUTES = ["code", "math", "write"];
 const ROUTES = {
-  code: ["claude", "openai", "gemini", "cloudflare"],
-  math: ["openai", "claude", "gemini", "cloudflare"],
-  write: ["claude", "openai", "gemini", "cloudflare"],
-  search: ["gemini", "openai", "cloudflare", "claude"],
-  chat: ["gemini", "cloudflare", "openai", "claude"]
+  code: ["nvidia", "claude", "openai", "gemini", "cloudflare"],
+  math: ["nvidia", "openai", "claude", "gemini", "cloudflare"],
+  write: ["nvidia", "claude", "openai", "gemini", "cloudflare"],
+  search: ["gemini", "nvidia", "openai", "cloudflare", "claude"],
+  chat: ["gemini", "nvidia", "cloudflare", "openai", "claude"]
 };
-const ENGINES = ["claude", "openai", "gemini", "cloudflare"];
+const ENGINES = ["nvidia", "claude", "openai", "gemini", "cloudflare"];
 
 function classify(text, hasWeb) {
   if (CODE_RE.test(text) || text.includes("```")) return "code";
@@ -124,7 +124,10 @@ async function ensureSchema(env) {
     schemaReady = env.DB.batch([
       env.DB.prepare("CREATE TABLE IF NOT EXISTS rate (k TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS claude_usage (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS tts_daily_usage (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS stt_gemini_daily (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS riya_memories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, conv_id TEXT, role TEXT NOT NULL, content TEXT NOT NULL, created INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS avatar_voice (avatar TEXT PRIMARY KEY, voice_id TEXT NOT NULL, updated INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS avatar_voice_candidates (avatar TEXT PRIMARY KEY, voice_id TEXT NOT NULL, updated INTEGER NOT NULL)"),
@@ -162,7 +165,8 @@ async function rateLimit(env, ip, route) {
     ttshumanriya: 240,
     stt: 240,
     vision: 30,
-    document: 20
+    document: 20,
+    creative: 8
   };
   const setting = routeKey.startsWith("tts-human")
     ? "RATE_LIMIT_TTS_HUMAN_PER_HOUR"
@@ -228,7 +232,7 @@ async function callGemini(env, system, messages, heavy, meta) {
   if (!models.length) { deadModels.clear(); models = all; }
   const errors = [];
   const started = Date.now();
-  for (const model of models) {
+for (const model of models) {
     if (errors.length && Date.now() - started > 22000) break;
     try {
       const wantsThinking = /^gemini-3|latest$/.test(model) && !noThinkModels.has(model);
@@ -344,7 +348,7 @@ async function callOpenAI(env, system, messages, heavy, meta) {
   const errors = [];
   for (const model of models) {
     try {
-      let r = await openaiRequest(env, model, system, messages, heavy ? "medium" : "low");
+let r = await openaiRequest(env, model, system, messages, heavy ? "medium" : "low");
       if (r.status === 400) r = await openaiRequest(env, model, system, messages, "");
       if (!r.ok) {
         const err = await apiError("OpenAI(" + model + ")", r);
@@ -363,21 +367,66 @@ async function callOpenAI(env, system, messages, heavy, meta) {
   throw new Error(errors.join(" ; "));
 }
 
+/* ---------------- NVIDIA NIM ---------------- */
+async function nvidiaBudgetOk(env) {
+  const configuredLimit = parseInt(env.NVIDIA_DAILY_LIMIT || "40", 10);
+  const dailyLimit = Number.isFinite(configuredLimit) && configuredLimit > 0 ? configuredLimit : 40;
+  return budgetOk(env, "nvidia:" + todayUtc(), dailyLimit);
+}
+async function callNvidia(env, system, messages, heavy, meta) {
+  const apiKey = String(env.NVIDIA_API_KEY || "").trim();
+  if (!apiKey) throw new Error("NVIDIA_API_KEY is not configured");
+  if (!(await nvidiaBudgetOk(env))) throw new Error("NVIDIA daily budget reached");
+  const model = String(env.NVIDIA_MODEL || "").trim() ||
+    (heavy ? "nvidia/nemotron-3-super-120b-a12b" : "nvidia/nemotron-3.5-lightning-30b-a3b");
+  const body = {
+    model,
+    messages: [{ role: "system", content: system }, ...messages],
+    max_tokens: heavy ? 4096 : 2048,
+    stream: false
+  };
+  if (heavy && /nemotron-3-super-120b/i.test(model)) body.reasoning_effort = "high";
+  const response = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "Authorization": "Bearer " + apiKey
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(heavy ? 60000 : 40000)
+  });
+  if (!response.ok) throw await apiError("NVIDIA(" + model + ")", response);
+  const data = await response.json();
+  const content = data.choices?.[0]?.message?.content;
+  const answer = (Array.isArray(content)
+    ? content.map(part => typeof part === "string" ? part : (part.text || "")).join("")
+    : String(content || "")).trim();
+  if (!answer) throw new Error("NVIDIA(" + model + ") empty reply");
+  if (meta) meta.model = data.model || model;
+  return answer;
+}
+
 /* ---------------- Smart provider router ---------------- */
-async function generateReply(env, system, messages, mode, last, hasWeb) {
+async function generateReply(env, system, messages, mode, last, hasWeb, avatar = "nexula") {
   const route = classify(last, hasWeb);
   const heavy = HEAVY_ROUTES.includes(route);
   const available = {
     claude: !!(env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY),
     openai: !!env.OPENAI_API_KEY,
     gemini: !!env.GEMINI_API_KEY,
-    cloudflare: !!env.AI
+    cloudflare: !!env.AI,
+    nvidia: !!env.NVIDIA_API_KEY
   };
   let order;
-  if (mode === "claude") order = ["claude", "openai", "gemini", "cloudflare"];
+  if (mode === "nvidia") order = ["nvidia", "claude", "openai", "gemini", "cloudflare"];
+  else if (mode === "claude") order = ["claude", "openai", "gemini", "cloudflare"];
   else if (mode === "openai") order = ["openai", "gemini", "cloudflare", "claude"];
   else if (mode === "gemini") order = ["gemini", "cloudflare", "openai", "claude"];
   else if (mode === "free") order = ["cloudflare", "gemini"];
+  else if (avatar === "riya") order = ["gemini", "cloudflare"];
+  else if (avatar === "friday") order = ["gemini", "cloudflare", "nvidia", "openai", "claude"];
+  else if (avatar === "ultron") order = ["nvidia", "claude", "openai", "gemini", "cloudflare"];
   else order = routeOrder(env, route);
   order = order.filter(name => available[name]);
   const errors = [];
@@ -386,7 +435,8 @@ async function generateReply(env, system, messages, mode, last, hasWeb) {
     try {
       const meta = {};
       let reply;
-      if (engine === "claude") reply = await callClaude(env, system, messages, heavy, meta);
+      if (engine === "nvidia") reply = await callNvidia(env, system, messages, heavy, meta);
+      else if (engine === "claude") reply = await callClaude(env, system, messages, heavy, meta);
       else if (engine === "openai") reply = await callOpenAI(env, system, messages, heavy, meta);
       else if (engine === "gemini") reply = await callGemini(env, system, messages, heavy, meta);
       else reply = await callCloudflareAI(env, system, messages, meta);
@@ -408,10 +458,12 @@ async function handleChat(request, env, cors, ctx) {
   const body = parsed.body || {};
   const userId = body.userId;
   if (!validUserId(userId)) return json({ error: "Invalid user" }, 400, cors);
+  const avatar = String(body.avatar || "nexula").trim().toLowerCase();
+  const allowedAvatars = new Set(["jarvis", "friday", "ultron", "nexula", "riya", "device"]);
+  if (!allowedAvatars.has(avatar)) return json({ error: "Unknown character" }, 400, cors);
   if (!Array.isArray(body.messages)) return json({ error: "messages missing" }, 400, cors);
   if (!env.DB) return json({ error: "D1 database binding missing" }, 503, cors);
-
-  const convId = String(body.conversationId || "").slice(0, 80);
+const convId = String(body.conversationId || "").slice(0, 80);
   const messages = body.messages
     .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
     .map(m => ({ role: m.role, content: m.content.slice(0, MAX_MSG_CHARS) }))
@@ -421,28 +473,31 @@ async function handleChat(request, env, cors, ctx) {
   }
   let last = messages[messages.length - 1].content;
   let forcedEngine = "";
-  const force = last.match(/^\s*(claude|क्लाउड|chatgpt|openai|gpt|चैटजीपीटी)\s*[:,]\s*([\s\S]+)/i);
+  const force = last.match(/^\s*(nvidia|claude|क्लाउड|chatgpt|openai|gpt|चैटजीपीटी)\s*[:,]\s*([\s\S]+)/i);
   if (force) {
-    forcedEngine = /^(claude|क्लाउड)$/i.test(force[1]) ? "claude" : "openai";
+    forcedEngine = /^nvidia$/i.test(force[1]) ? "nvidia" : (/^(claude|क्लाउड)$/i.test(force[1]) ? "claude" : "openai");
     last = force[2].trim();
     messages[messages.length - 1].content = last;
   }
 
-  const remember = last.match(/^\s*(?:याद रखो|remember)\s*[:,]?\s*([\s\S]+)/i);
+  const remember = last.match(/^\s*(?:याद रखो|याद रखना|remember)\s*[:,]?\s*([\s\S]+)/i);
   if (remember) {
     const fact = remember[1].trim().slice(0, 500);
-    await env.DB.prepare("INSERT INTO memories (user_id, text, created) VALUES (?, ?, ?)")
+    const table = avatar === "riya" ? "riya_memories" : "memories";
+    await env.DB.prepare("INSERT INTO " + table + " (user_id, text, created) VALUES (?, ?, ?)")
       .bind(userId, fact, Date.now()).run();
-    return json({ reply: "ठीक है Sir, मैंने याद रख लिया: " + fact.slice(0, 200), sources: [] }, 200, cors);
+    return json({ reply: "ठीक है, मैंने याद रख लिया: " + fact.slice(0, 200), sources: [], avatar }, 200, cors);
   }
   if (/सब भूल जाओ|forget everything/i.test(last)) {
-    await env.DB.prepare("DELETE FROM memories WHERE user_id = ?").bind(userId).run();
-    return json({ reply: "Sir, इस NexolaAI खाते की सहेजी गई यादें साफ़ कर दी गई हैं।", sources: [] }, 200, cors);
+    const table = avatar === "riya" ? "riya_memories" : "memories";
+    await env.DB.prepare("DELETE FROM " + table + " WHERE user_id = ?").bind(userId).run();
+    return json({ reply: avatar === "riya" ? "ठीक है, RIYA की सहेजी गई यादें साफ़ कर दी गई हैं।" : "Sir, इस NexolaAI खाते की सहेजी गई यादें साफ़ कर दी गई हैं।", sources: [], avatar }, 200, cors);
   }
 
   const needSearch = last.length < 400 && SEARCH_RE.test(last);
+  const memoryTable = avatar === "riya" ? "riya_memories" : "memories";
   const memoryPromise = env.DB.prepare(
-    "SELECT text FROM memories WHERE user_id = ? ORDER BY created DESC LIMIT 20"
+    "SELECT text FROM " + memoryTable + " WHERE user_id = ? ORDER BY created DESC LIMIT 20"
   ).bind(userId).all().catch(e => { console.error("memory read:", scrub(e?.message)); return null; });
   const searchPromise = needSearch
     ? tavilySearch(env, last).catch(e => { console.error("search:", scrub(e?.message)); return []; })
@@ -453,18 +508,52 @@ async function handleChat(request, env, cors, ctx) {
   const webContext = sources.map((s, i) => "[" + (i + 1) + "] " + s.title + ": " + s.content).join("\n");
   const prepDone = Date.now();
   const istDate = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
-  let system = SYSTEM_PROMPT + "\n\nआज की तारीख (IST): " + istDate;
+  const clientSystemPrompt = typeof body.systemPrompt === "string" ? body.systemPrompt.trim().slice(0, 12000) : "";
+  let system = SYSTEM_PROMPT + (clientSystemPrompt ? "\n\nACTIVE CHARACTER INSTRUCTIONS (avatar: " + avatar.toUpperCase() + "):\n" + clientSystemPrompt : "") + "\n\nआज की तारीख (IST): " + istDate;
   if (memoryText) system += "\n\nउपयोगकर्ता की सहेजी गई बातें:\n" + memoryText;
   if (webContext) system += "\n\nताज़ा वेब जानकारी (ज़रूरत हो तो स्रोत का उल्लेख करो):\n" + webContext;
 
   const mode = forcedEngine ||
-    (["auto", "claude", "openai", "gemini", "free"].includes(body.engine) ? body.engine : "auto");
+    (["auto", "nvidia", "claude", "openai", "gemini", "free"].includes(body.engine) ? body.engine : "auto");
   let output;
   try {
-    output = await generateReply(env, system, messages, mode, last, sources.length > 0);
+    output = await generateReply(env, system, messages, mode, last, sources.length > 0, avatar);
   } catch (e) {
     const reason = env.HIDE_ERRORS === "1" || !e?.reasons ? "" : " [" + e.reasons.join(" | ").slice(0, 900) + "]";
     return json({ error: "AI सेवा अभी उपलब्ध नहीं है। थोड़ी देर बाद कोशिश करें।" + reason }, 503, cors);
+  }
+
+  // Selective cross-provider verification: only for high-impact or explicitly complex work.
+  // Never call a second provider for ordinary conversation.
+  const verificationNeeded =
+    /security|सुरक्षा|authentication|authorization|database migration|production deploy|डेटा मिटा|delete.*data|payment|भुगतान|medical|चिकित्सा|legal|कानूनी|financial|वित्तीय|architecture|आर्किटेक्चर|complex code|जटिल कोड/i.test(last) ||
+    (last.length > 1400 && HEAVY_ROUTES.includes(output.route));
+  let verification = { checked: false, engine: "" };
+  if (verificationNeeded) {
+    const verifier = output.engine !== "claude" && (env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY)
+      ? "claude"
+      : output.engine !== "nvidia" && env.NVIDIA_API_KEY
+        ? "nvidia"
+        : "";
+    if (verifier) {
+      try {
+        const verifyMeta = {};
+        const verifyMessages = [
+          { role: "user", content:
+            "Independently audit the draft answer below for factual errors, unsafe instructions, missing caveats, and contradictions. If it is sound, return it unchanged. If not, return a corrected concise answer. Do not invent facts.\n\nUSER QUESTION:\n" +
+            last.slice(0, 5000) + "\n\nDRAFT ANSWER:\n" + output.reply.slice(0, 7000)
+          }
+        ];
+        const verifySystem = "You are a strict answer auditor. Preserve the requested language and character tone, but prioritize correctness and safety.";
+        const revised = verifier === "claude"
+          ? await callClaude(env, verifySystem, verifyMessages, true, verifyMeta)
+          : await callNvidia(env, verifySystem, verifyMessages, true, verifyMeta);
+        if (revised && revised.length <= 8000) output.reply = revised;
+        verification = { checked: true, engine: verifier, model: verifyMeta.model || "" };
+      } catch (e) {
+        console.error("selective verification failed:", verifier, scrub(e?.message));
+      }
+    }
   }
 
   const aiDone = Date.now();
@@ -478,7 +567,7 @@ async function handleChat(request, env, cors, ctx) {
   if (ctx?.waitUntil) ctx.waitUntil(save); else await save;
 
   return json({
-    reply: output.reply, engine: output.engine, model: output.model, route: output.route,
+    reply: output.reply, engine: output.engine, model: output.model, route: output.route, avatar, verification,
     timing: { prep: prepDone - started, ai: aiDone - prepDone, total: Date.now() - started },
     sources: sources.map(s => ({ title: s.title, url: s.url }))
   }, 200, cors);
@@ -490,7 +579,7 @@ function base64FromBytes(bytes) {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
+}
   return btoa(binary);
 }
 async function handleTTS(request, env, cors) {
@@ -525,6 +614,27 @@ async function handleTTS(request, env, cors) {
   }
   console.error("tts failed:", errors.join(" ; "));
   return json({ error: "ElevenLabs आवाज़ नहीं बनी।" + (env.HIDE_ERRORS === "1" ? "" : " [" + errors.join(" ; ").slice(0, 500) + "]") }, 502, cors);
+}
+
+/* ---------------- IST daily Gemini TTS request cap ---------------- */
+async function reserveTtsDailyGeminiCall(env) {
+  const configured = parseInt(String(env.TTS_DAILY_LIMIT || "100"), 10);
+  const limit = Number.isFinite(configured) && configured > 0 ? configured : 100;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const istDay = values.year + "-" + values.month + "-" + values.day;
+  const row = await env.DB.prepare(
+    "INSERT INTO tts_daily_usage (day, n) VALUES (?, 1) " +
+    "ON CONFLICT(day) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n"
+  ).bind(istDay, limit).first();
+  return row ? istDay : null;
+}
+
+async function releaseTtsDailyGeminiCall(env, istDay) {
+  await env.DB.prepare("UPDATE tts_daily_usage SET n = CASE WHEN n > 0 THEN n - 1 ELSE 0 END WHERE day = ?")
+    .bind(istDay).run();
 }
 
 /* ---------------- POST /tts-human — Gemini natural voice ---------------- */
@@ -585,7 +695,7 @@ function pcmToWav(pcm, sampleRate) {
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * channels * bitsPerSample / 8, true);
   view.setUint16(32, channels * bitsPerSample / 8, true);
-  view.setUint16(34, bitsPerSample, true);
+view.setUint16(34, bitsPerSample, true);
   writeText(36, "data");
   view.setUint32(40, pcm.length, true);
   const wav = new Uint8Array(44 + pcm.length);
@@ -686,6 +796,12 @@ async function geminiSpeak(env, voice, style, text) {
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
     const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+    // Count only outbound Gemini calls; preflight rejections consume no quota.
+    let admitted;
+    try { admitted = await reserveTtsDailyGeminiCall(env); }
+    catch (e) { return { ok: false, status: 503, error: "Gemini TTS daily counter unavailable", detail: scrub(e?.message) }; }
+    if (!admitted) return { ok: false, status: 429, code: "TTS_DAILY_CAP", error: "Daily Gemini voice limit reached. Try again after the IST day resets." };
+
     let upstream;
     try {
       upstream = await fetch(endpoint, {
@@ -695,9 +811,11 @@ async function geminiSpeak(env, voice, style, text) {
           contents: [{ role: "user", parts: [{ text, speech_metadata: { style } }] }],
           generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice } } }
         }),
-        signal: AbortSignal.timeout(60000)
+signal: AbortSignal.timeout(60000)
       });
     } catch (e) {
+      // A rejected fetch produced no Gemini response, so refund its reservation.
+      try { await releaseTtsDailyGeminiCall(env, admitted); } catch {}
       return { ok: false, status: 502, error: "Gemini TTS connection failed", detail: scrub(e?.message) };
     }
 
@@ -737,108 +855,228 @@ async function geminiSpeak(env, voice, style, text) {
   }
   return lastFailure || { ok: false, status: 502, error: "Gemini TTS failed" };
 }
-/* ---- Gemini speech-to-text fallback for /stt ---- */
+/* ---- Script-safe, confidence-aware speech-to-text ---- */
+let deepgramBlockedUntil = 0;
+let deepgramBlockedStatus = 0;
+let lastSttEngine = "none";
+let geminiSttDay = "";
+let geminiSttCount = 0;
+function hasAllowedSttScript(value) {
+  for (const ch of String(value || "")) {
+    if (/\p{L}/u.test(ch) && !/[\p{Script=Latin}\p{Script=Devanagari}]/u.test(ch)) return false;
+  }
+  return true;
+}
+function sttReason(parts) {
+  const reason = parts.filter(Boolean).join("; ").slice(0, 80);
+  return reason || "empty";
+}
+function sttResult(text, confidence, engine, language, reason, status = 200, cors = {}) {
+  return json({text:text || "",confidence:Number.isFinite(confidence)?confidence:null,engine:engine||"none",language:language||"hi",reason},status,cors);
+}
+function istDayKey() {
+  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+}
+function geminiSttLimit(env) {
+  const configured = Number.parseInt(String(env.STT_GEMINI_DAILY_LIMIT || ""),10);
+  return Number.isFinite(configured) && configured >= 0 ? configured : 150;
+}
+async function takeGeminiSttSlot(env) {
+  const day = istDayKey();
+  const used = await bump(env, "stt_gemini_daily", "day", day);
+  geminiSttDay = day;
+  geminiSttCount = used;
+  return used <= geminiSttLimit(env);
+}
+const STT_NAME_PROMPT = "The speaker uses only Hindi, English or Hinglish. Write Hindi words in Devanagari and English words in Latin letters. NEVER output Urdu, Arabic, Telugu, Kannada, Bengali or any other script. If the audio is a short name-like word close to Nexula, Ultron, Jarvis, Friday or Riya, output exactly that name in Latin letters. Return ONLY the transcript; if no clear human speech, return exactly NO_SPEECH.";
 async function geminiTranscribe(env, mime, b64) {
-  if (!env.GEMINI_API_KEY) return { ok: false, error: "GEMINI_API_KEY is not configured" };
-  const model = String(env.GEMINI_STT_MODEL || env.GEMINI_VISION_MODEL || "gemini-flash-latest");
+  if (!env.GEMINI_API_KEY) return {ok:false,status:503,error:"Gemini key missing"};
+  if (!await takeGeminiSttSlot(env)) return {ok:false,reason:"gemini_cap"};
+  const model = String(env.GEMINI_STT_MODEL || "gemini-flash-lite-latest");
   try {
-    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
-      encodeURIComponent(model) + ":generateContent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [
-          { text: "Transcribe this audio exactly as spoken. The speaker is an Indian user speaking only Hindi, English or Hinglish. Write Hindi words in Devanagari and English words in Latin letters. NEVER output Urdu, Arabic or Persian script; if a word is unclear, write it phonetically in Devanagari. Return ONLY the transcript. If there is no clear human speech, return exactly: NO_SPEECH" },
-          { inlineData: { mimeType: mime, data: b64 } }
-        ] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 400 }
-      }),
-      signal: AbortSignal.timeout(25000)
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+      method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
+      body:JSON.stringify({contents:[{role:"user",parts:[{text:STT_NAME_PROMPT},{inlineData:{mimeType:mime,data:b64}}]}],generationConfig:{temperature:0,maxOutputTokens:400}}),
+      signal:AbortSignal.timeout(25000)
     });
-    if (!r.ok) {
-      const err = await apiError("Gemini-STT(" + model + ")", r);
-      return { ok: false, error: err.message };
-    }
-    const d = await r.json();
-    const parts = d.candidates?.[0]?.content?.parts || [];
-    let text = parts.map(p => p.text || "").join("").trim();
-    if (/^NO_SPEECH\b/i.test(text)) text = "";
-    return { ok: true, text, model };
-  } catch (e) {
-    return { ok: false, error: "Gemini-STT " + scrub(e?.message) };
-  }
+    if (!r.ok) return {ok:false,status:r.status,error:(await apiError("Gemini-STT("+model+")",r)).message};
+    const d=await r.json();
+    let text=(d.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
+    if (/^NO_SPEECH\b/i.test(text)) text="";
+    return {ok:true,text,confidence:null,model};
+  } catch(e) { return {ok:false,status:502,error:"Gemini-STT "+scrub(e?.message)}; }
 }
-
-/* ---------------- POST /stt ---------------- */
-async function handleSTT(request, env, cors) {
-  const parsed = await readJson(request, cors);
-  if (parsed.error) return parsed.error;
-  const body = parsed.body || {};
-  const mime = String(body.mimeType || "audio/webm").split(";")[0].trim().toLowerCase();
-  if (!/^audio\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|flac)$/.test(mime)) {
-    return json({ error: "Unsupported audio format" }, 415, cors);
-  }
-  const b64 = String(body.audio || "").replace(/^data:[^,]*,/, "");
-  if (!b64) return json({ error: "audio missing" }, 400, cors);
-  if (b64.length > MAX_STT_CHARS) return json({ error: "Audio is too large" }, 413, cors);
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64)) return json({ error: "Malformed audio base64" }, 400, cors);
-  let bytes;
+function deepgramApiKey(env) {
+  const key = env.DEEPGRAM_API_KEY == null ? "" : String(env.DEEPGRAM_API_KEY).trim();
+  // Deepgram tokens must be printable, non-space ASCII. Never include the value in diagnostics.
+  return { key, valid: /^[\x21-\x7E]+$/.test(key) };
+}
+async function deepgramTranscribe(env, bytes, mime, language) {
+  const credential = deepgramApiKey(env);
+  if (!credential.key) return {ok:false,status:503,error:"Deepgram key missing"};
+  if (!credential.valid) return {ok:false,reason:"deepgram key malformed"};
   try {
-    const binary = atob(b64);
-    bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  } catch { return json({ error: "Audio decode failed" }, 400, cors); }
-
-  if (!env.DEEPGRAM_API_KEY) {
-    const viaGemini = await geminiTranscribe(env, mime, b64);
-    if (viaGemini.ok) return json({ text: viaGemini.text, model: viaGemini.model }, 200, cors);
-    return json({ error: "आवाज़ पहचान नहीं चली। [" + viaGemini.error + "]" }, 502, cors);
-  }
-
-  const language = String(env.DEEPGRAM_LANG || "multi").replace(/[^\w-]/g, "").slice(0, 12) || "multi";
-  const models = [env.DEEPGRAM_MODEL, "nova-3", "nova-2"].filter((m, i, a) => m && a.indexOf(m) === i);
-  const errors = [];
-  for (const model of models) {
-    try {
-      const r = await fetch("https://api.deepgram.com/v1/listen?model=" + encodeURIComponent(model) +
-        "&language=" + encodeURIComponent(language) + "&smart_format=true&punctuate=true", {
-        method: "POST",
-        headers: { "Authorization": "Token " + env.DEEPGRAM_API_KEY, "Content-Type": mime },
-        body: bytes,
-        signal: AbortSignal.timeout(30000)
-      });
-      if (!r.ok) {
-        const err = await apiError("Deepgram(" + model + ")", r);
-        errors.push(err.message);
-        if ([401, 403, 402].includes(r.status)) break;
-        continue;
-      }
-      const d = await r.json();
-      const alternatives = d.results?.channels?.[0]?.alternatives || [];
-      return json({ text: String(alternatives[0]?.transcript || ""), model }, 200, cors);
-    } catch (e) { errors.push("Deepgram(" + model + ") " + scrub(e?.message)); }
-  }
-  console.error("stt failed:", errors.join(" ; "));
-  const fallback = await geminiTranscribe(env, mime, b64);
-  if (fallback.ok) return json({ text: fallback.text, model: fallback.model }, 200, cors);
-  errors.push(fallback.error);
-  return json({ error: "आवाज़ पहचान (Deepgram) नहीं चली।" +
-    (env.HIDE_ERRORS === "1" ? "" : " [" + errors.join(" ; ").slice(0, 600) + "]") }, 502, cors);
+    const params=new URLSearchParams({model:"nova-3",language,smart_format:"true",punctuate:"true"});
+    for (const name of ["Nexula","Ultron","Jarvis","Friday","Riya","नेक्सुला","अल्ट्रॉन","जारविस","फ्राइडे","रिया"]) params.append("keyterm",name);
+    const r=await fetch("https://api.deepgram.com/v1/listen?"+params.toString(),{
+      method:"POST",headers:{"Authorization":"Token "+credential.key,"Content-Type":mime},
+      body:bytes,signal:AbortSignal.timeout(30000)
+    });
+    if (!r.ok) return {ok:false,status:r.status,error:(await apiError("Deepgram(nova-3)",r)).message};
+    const d=await r.json();
+    const alt=d.results?.channels?.[0]?.alternatives?.[0]||{};
+    const confidence=Number(alt.confidence);
+    return {ok:true,text:String(alt.transcript||"").trim(),confidence:Number.isFinite(confidence)?confidence:null};
+} catch(e) { return {ok:false,status:502,error:"Deepgram "+scrub(e?.message)}; }
 }
+async function handleSTT(request, env, cors) {
+  const parsed=await readJson(request,cors);
+  if(parsed.error)return json({text:"",confidence:null,engine:"none",language:"hi",reason:"worker "+parsed.error.status},parsed.error.status,cors);
+  const body=parsed.body||{};
+  const requested=body.language==="en"?"en":"hi";
+  const language=env.DEEPGRAM_LANG?String(env.DEEPGRAM_LANG).replace(/[^\w-]/g,"").slice(0,12):requested;
+  const fail=(reason,status=502,engine="none")=>sttResult("",null,engine,language,reason,status,cors);
+  const mime=String(body.mimeType||"audio/webm").split(";")[0].trim().toLowerCase();
+  if(!/^audio\/(webm|ogg|mp4|mpeg|mp3|wav|x-wav|aac|x-m4a|flac)$/.test(mime))return fail("worker 415",415);
+  const b64=String(body.audio||"").replace(/^data:[^,]*,/,"");
+  if(!b64)return fail("worker 400",400);
+  if(b64.length>MAX_STT_CHARS)return fail("worker 413",413);
+  if(!/^[A-Za-z0-9+/]*={0,2}$/.test(b64))return fail("worker 400",400);
+  let bytes;
+  try{const binary=atob(b64);bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);}
+  catch{return fail("worker 400",400);}
+  const failures=[];
+  let dg=null, gm=null, engine="none", transcript="", confidence=null, reason="empty";
+  const credential=deepgramApiKey(env);
+  const deepgramUnavailable=!credential.key || !credential.valid || Date.now()<deepgramBlockedUntil;
+  if (credential.key && !credential.valid) {
+    failures.push("deepgram key malformed");
+  } else if (Date.now()<deepgramBlockedUntil) {
+    failures.push("deepgram "+(deepgramBlockedStatus||503));
+  } else if (credential.key) {
+    dg=await deepgramTranscribe(env,bytes,mime,language);
+    if (!dg.ok) {
+      failures.push(dg.reason || ("deepgram "+(dg.status||502)));
+      if ([401,402,403].includes(dg.status)) {
+        deepgramBlockedUntil=Date.now()+600000;
+        deepgramBlockedStatus=dg.status;
+      }
+    }
+  } else {
+    failures.push("deepgram 503");
+  }
 
+  const dgText=dg?.ok?String(dg.text||"").trim():"";
+  const dgWords=dgText?dgText.split(/\s+/).length:0;
+  const lowConfidence=!!dgText && dgWords<=3 && dg.confidence!=null && dg.confidence<0.45;
+  const unsupportedDeepgram=!!dgText && !hasAllowedSttScript(dgText);
+  const shouldFallback=deepgramUnavailable || !dgText || lowConfidence || unsupportedDeepgram || !!(dg && !dg.ok);
+  if (dgText && !unsupportedDeepgram) {
+    transcript=dgText; confidence=dg.confidence; engine="deepgram"; reason=lowConfidence?"low_confidence":"ok";
+  }
+
+  if (shouldFallback) {
+    gm=await geminiTranscribe(env,mime,b64);
+    if (gm.ok && gm.text && !hasAllowedSttScript(gm.text)) {
+      // One bounded retry for an unsupported script; each Gemini call consumes the daily budget.
+      gm=await geminiTranscribe(env,mime,b64);
+    }
+    const gmText=gm?.ok?String(gm.text||"").trim():"";
+    if (gmText && hasAllowedSttScript(gmText)) {
+      // A non-empty Gemini rescue replaces an empty/unsupported/low-confidence Deepgram answer.
+      // Gemini does not expose a calibrated confidence score, so report null rather than inventing one.
+      if (!transcript || lowConfidence || unsupportedDeepgram) {
+        transcript=gmText; confidence=gm.confidence; engine="gemini"; reason="ok";
+      }
+    } else if (gm?.reason==="gemini_cap") {
+      reason="gemini_cap";
+    } else if (!gm?.ok) {
+      failures.push("gemini "+(gm?.status||502));
+      if (!transcript) reason=sttReason(failures);
+    } else if (gmText && !hasAllowedSttScript(gmText)) {
+      reason="script";
+    }
+  }
+
+  // Do not forward a low-confidence Deepgram guess if Gemini could not rescue it.
+  if (lowConfidence && engine==="deepgram") {
+    transcript=""; confidence=null; engine="none";
+    if (reason!=="gemini_cap") reason="low_confidence";
+  }
+  // Script guard applies to the selected result from either provider.
+  if (transcript && !hasAllowedSttScript(transcript)) {
+    transcript=""; confidence=null; engine="none"; reason="script";
+  }
+  if (!transcript) {
+    if (reason==="empty" && failures.length) reason=sttReason(failures);
+    if (credential.key && !credential.valid && reason !== "gemini_cap" && reason !== "script") {
+      reason = "deepgram key malformed";
+    }
+    lastSttEngine="none";
+    return sttResult("",null,engine,language,reason,reason==="empty"?200:502,cors);
+  }
+  lastSttEngine=engine;
+  return sttResult(transcript,confidence,engine,language,reason,200,cors);
+}
 /* ---------------- POST /vision — Gemini image understanding ---------------- */
 async function handleVision(request, env, cors) {
-  if (!env.GEMINI_API_KEY) return json({ error: "GEMINI_API_KEY is not configured" }, 503, cors);
   const parsed = await readJson(request, cors);
   if (parsed.error) return parsed.error;
   const input = parsed.body || {};
-  const imageBase64 = String(input.imageBase64 || "").replace(/^data:image\/[^;]+;base64,/, "");
+  const rawImage = String(input.imageBase64 || "");
+  const imageBase64 = rawImage.startsWith("data:image/") ? rawImage.slice(rawImage.indexOf(",") + 1) : rawImage;
   const mimeType = String(input.mimeType || "image/jpeg").toLowerCase();
   const question = String(input.question || "Describe this image and read any visible text.").trim().slice(0, 2000);
   if (!imageBase64) return json({ error: "imageBase64 is required" }, 400, cors);
   if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return json({ error: "Only JPEG, PNG and WebP are supported" }, 415, cors);
   if (imageBase64.length > 7_000_000) return json({ error: "Image too large; choose a smaller image" }, 413, cors);
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(imageBase64)) return json({ error: "Malformed imageBase64" }, 400, cors);
+
+  // NVIDIA Nemotron Vision is primary when configured; Gemini remains the explicit backup.
+  if (env.NVIDIA_API_KEY) {
+    const model = String(env.NVIDIA_VISION_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b");
+    try {
+      const upstream = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + env.NVIDIA_API_KEY
+        },
+        body: JSON.stringify({
+model,
+          messages: [{
+            role: "user",
+            content: [
+              { type: "text", text: question },
+              { type: "image_url", image_url: { url: "data:" + mimeType + ";base64," + imageBase64 } }
+            ]
+          }],
+          temperature: 0.2,
+          max_tokens: 1400,
+          stream: false
+        }),
+        signal: AbortSignal.timeout(45000)
+      });
+      if (upstream.ok) {
+        const result = await upstream.json();
+        const content = result?.choices?.[0]?.message?.content;
+        const reply = (typeof content === "string" ? content :
+          Array.isArray(content) ? content.map(part => part?.text || "").join("\n") : "").trim();
+        if (reply) return json({ ok: true, reply, model, provider: "nvidia" }, 200, cors);
+      } else {
+        const err = await apiError("NVIDIA Nemotron Vision", upstream);
+        console.warn("NVIDIA vision unavailable; trying Gemini backup:", scrub(err.message));
+      }
+    } catch (error) {
+      console.warn("NVIDIA vision unavailable; trying Gemini backup:", scrub(error?.message));
+    }
+  }
+
+  if (!env.GEMINI_API_KEY) {
+    return json({ error: env.NVIDIA_API_KEY
+      ? "NVIDIA Vision failed and GEMINI_API_KEY backup is not configured"
+      : "Neither NVIDIA_API_KEY nor GEMINI_API_KEY is configured" }, 503, cors);
+  }
   const model = String(env.GEMINI_VISION_MODEL || "gemini-flash-latest");
   let upstream;
   try {
@@ -852,19 +1090,119 @@ async function handleVision(request, env, cors) {
       }),
       signal: AbortSignal.timeout(45000)
     });
-  } catch (e) {
-    return json({ error: "Gemini Vision connection failed", detail: scrub(e?.message) }, 502, cors);
+  } catch (error) {
+    return json({ error: "Gemini Vision connection failed", detail: scrub(error?.message) }, 502, cors);
   }
   if (!upstream.ok) {
     const err = await apiError("Gemini Vision", upstream);
     return json({ error: err.message }, upstream.status, cors);
   }
   const result = await upstream.json();
-  const reply = (result.candidates?.[0]?.content?.parts || []).filter(p => typeof p.text === "string").map(p => p.text).join("\n").trim();
+  const reply = (result.candidates?.[0]?.content?.parts || []).filter(part => typeof part.text === "string").map(part => part.text).join("\n").trim();
   if (!reply) return json({ error: result.promptFeedback?.blockReason
     ? "Image request blocked: " + result.promptFeedback.blockReason
     : "Gemini Vision returned an empty response" }, 502, cors);
-  return json({ ok: true, reply, model }, 200, cors);
+  return json({ ok: true, reply, model, provider: "gemini" }, 200, cors);
+}
+
+/* ---------------- POST /creative — NVIDIA FLUX.2 Klein image generation/editing ---------------- */
+async function handleCreative(request, env, cors) {
+  if (!env.NVIDIA_API_KEY) return json({ error: "NVIDIA_API_KEY is not configured" }, 503, cors);
+  const parsed = await readJson(request, cors);
+  if (parsed.error) return parsed.error;
+  const input = parsed.body || {};
+  const mode = String(input.mode || "generate").toLowerCase();
+  const prompt = String(input.prompt || "").trim().slice(0, 2000);
+  const rawImage = String(input.imageBase64 || "");
+  const imageBase64 = rawImage.startsWith("data:image/") ? rawImage.slice(rawImage.indexOf(",") + 1) : rawImage;
+  const mimeType = String(input.mimeType || "image/jpeg").toLowerCase();
+  if (!["generate", "edit"].includes(mode)) return json({ error: "mode must be generate or edit" }, 400, cors);
+  if (!prompt) return json({ error: "prompt is required" }, 400, cors);
+  if (mode === "edit" && !imageBase64) return json({ error: "An input image is required for edit mode" }, 400, cors);
+  if (imageBase64 && !["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+    return json({ error: "Only JPEG, PNG and WebP input images are supported" }, 415, cors);
+  }
+  if (imageBase64.length > 6_500_000) return json({ error: "Image too large; choose a smaller image" }, 413, cors);
+  if (imageBase64 && !/^[A-Za-z0-9+/]*={0,2}$/.test(imageBase64)) {
+    return json({ error: "Malformed imageBase64" }, 400, cors);
+  }
+  const model = "black-forest-labs/flux.2-klein-4b";
+  const endpoint = String(env.NVIDIA_IMAGE_ENDPOINT ||
+    "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b");
+  if (!endpoint.startsWith("https://ai.api.nvidia.com/")) {
+    return json({ error: "NVIDIA_IMAGE_ENDPOINT must use the official NVIDIA API host" }, 500, cors);
+  }
+  const requestBody = { prompt, width: 1024, height: 1024, steps: 4 };
+  if (mode === "edit") {
+    requestBody.mode = "Image Editing";
+    requestBody.image = "data:" + mimeType + ";base64," + imageBase64;
+  }
+
+  // Retry exactly once only when the outbound connection itself fails.
+  // Provider HTTP errors (401/403/429/5xx) are returned unchanged and are not retried.
+  const diagnosticId = crypto.randomUUID();
+  let upstream = null;
+  let connectionError = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "Authorization": "Bearer " + env.NVIDIA_API_KEY
+        },
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(110000)
+      });
+      connectionError = null;
+      break;
+    } catch (error) {
+      connectionError = error;
+console.error("creative_nvidia_connection_failure", JSON.stringify({
+        diagnosticId,
+        attempt,
+        errorName: String(error?.name || "Error").slice(0, 80),
+        errorMessage: scrub(error?.message)
+      }));
+      if (attempt === 2) {
+        const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+        return json({
+          error: "NVIDIA image service connection failed",
+          detail: scrub(error?.message),
+          code: timedOut ? "NVIDIA_UPSTREAM_TIMEOUT" : "NVIDIA_UPSTREAM_CONNECTION",
+          diagnosticId,
+          attempts: attempt
+        }, 502, cors);
+      }
+    }
+  }
+  if (connectionError || !upstream) {
+    return json({ error: "NVIDIA image service connection failed", code: "NVIDIA_UPSTREAM_CONNECTION", diagnosticId }, 502, cors);
+  }
+  if (!upstream.ok) {
+    const err = await apiError("NVIDIA FLUX.2 Klein", upstream);
+    return json({ error: err.message, diagnosticId }, upstream.status, cors);
+  }
+  const result = await upstream.json().catch(() => ({}));
+  const artifact = result?.artifacts?.[0];
+  const image = typeof artifact?.base64 === "string" ? artifact.base64 : "";
+  if (!image || artifact?.finishReason === "CONTENT_FILTERED" || artifact?.finishReason === "ERROR") {
+    return json({
+      error: artifact?.finishReason === "CONTENT_FILTERED"
+        ? "NVIDIA ने इस image request को content safety के कारण रोक दिया।"
+        : "NVIDIA image service ने usable image नहीं लौटाई।",
+      diagnosticId
+    }, 502, cors);
+  }
+  if (image.length > 12_000_000 || !/^[A-Za-z0-9+/]*={0,2}$/.test(image)) {
+    return json({ error: "NVIDIA returned an invalid image payload", diagnosticId }, 502, cors);
+  }
+  return json({
+    ok: true, mode, model, mimeType: "image/jpeg", imageBase64: image,
+    finishReason: artifact.finishReason || "SUCCESS",
+    diagnosticId
+  }, 200, cors);
 }
 
 /* ---------------- POST /document — PDF analysis via Gemini ---------------- */
@@ -1169,7 +1507,7 @@ async function handleAdmin(request, env, url) {
     }
     if (url.pathname === "/voice-save") {
       if (!needAvatar()) return json({ error: "Unknown avatar" }, 400, noStore);
-      const voiceId = String(body.voiceId || "").trim();
+const voiceId = String(body.voiceId || "").trim();
       if (!VOICE_ID_RE.test(voiceId)) return json({ error: "Valid Voice Studio voice ID required; existing assignment was not changed." }, 400, noStore);
       if (!(await voiceCandidateAllowed(env, avatar, voiceId))) return json({ error: "Strict Voice Lock: यह Voice ID इस अवतार के लिए बनाई/सेव नहीं हुई है।" }, 403, noStore);
       const otherSaved = await env.DB.prepare("SELECT avatar FROM avatar_voice WHERE voice_id = ? AND avatar <> ? LIMIT 1").bind(voiceId,avatar).first();
@@ -1193,11 +1531,16 @@ function statusPayload(env) {
     status: "running",
     voiceLock: { mode: "strict", avatars: Object.keys(HUMAN_VOICES), deviceUses: "nexula" },
     routes: Object.fromEntries(Object.keys(ROUTES).map(key => [key, routeOrder(env, key)])),
-    endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/document"],
+    endpoints: ["/", "/status", "/chat", "/tts", "/tts-human", "/tts-human/jarvis", "/tts-human/ultron", "/tts-human/friday", "/tts-human/nexula", "/tts-human/riya", "/stt", "/vision", "/creative", "/document"],
+    stt: { engine: lastSttEngine, deepgramBlocked: Date.now() < deepgramBlockedUntil, geminiDailyLimit: geminiSttLimit(env), geminiDailyCount: geminiSttDay === istDayKey() ? geminiSttCount : 0 },
+    deepgramKeyFormat: deepgramApiKey(env).valid ? "ok" : "malformed",
     configured: {
       origin: allowedOrigins(env).length > 0,
       db: !!env.DB,
       cloudflare: !!env.AI,
+      nvidia: !!env.NVIDIA_API_KEY,
+      nvidiaImage: !!env.NVIDIA_API_KEY,
+      nvidiaVision: !!env.NVIDIA_API_KEY,
       deepgram: !!env.DEEPGRAM_API_KEY,
       claude: !!(env.ANTHROPIC_API_KEY || env.CLAUDE_API_KEY),
       openai: !!env.OPENAI_API_KEY,
@@ -1222,8 +1565,6 @@ export default {
       return new Response(null, { status: 204, headers: cors });
     }
 
-    if (ADMIN_PATHS.has(url.pathname)) return await handleAdmin(request, env, url);
-
     const isFridayBusinessRoute = url.pathname === "/business/auth" || url.pathname.startsWith("/business/v1/");
     if (isFridayBusinessRoute) {
       if (!env.DB) return json({ error: "D1 database binding missing" }, 503, cors);
@@ -1242,17 +1583,19 @@ export default {
       }
     }
 
+    if (ADMIN_PATHS.has(url.pathname)) return await handleAdmin(request, env, url);
+
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/status")) {
       if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "Origin not allowed" }, 403, cors);
       return json(statusPayload(env), 200, cors);
     }
 
-    if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+    if (request.method !== "POST") return url.pathname === "/stt" ? sttResult("",null,"none","hi","worker 405",405,cors) : json({ error: "Method not allowed" }, 405, cors);
     // Browser requests are origin-checked. Native Android clients often have no Origin header,
     // so they are allowed through this check and remain protected by rate limiting and user validation.
-    if (origin && !allowedOrigins(env).includes(origin)) return json({ error: "Origin not allowed" }, 403, cors);
+    if (origin && !allowedOrigins(env).includes(origin)) return url.pathname === "/stt" ? sttResult("",null,"none","hi","worker 403",403,cors) : json({ error: "Origin not allowed" }, 403, cors);
 
-    if (!env.DB) return json({ error: "D1 database binding missing" }, 503, cors);
+    if (!env.DB) return url.pathname === "/stt" ? sttResult("",null,"none","hi","worker 503",503,cors) : json({ error: "D1 database binding missing" }, 503, cors);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     try {
       await ensureSchema(env);
@@ -1263,7 +1606,8 @@ export default {
           code: "ENDPOINT_RATE_LIMIT",
           endpoint: quota.route,
           limitPerHour: quota.limit,
-          requestsThisHour: quota.count
+          requestsThisHour: quota.count,
+          ...(url.pathname === "/stt" ? { text:"", confidence:null, engine:"none", language:"hi", reason:"worker 429" } : {})
         }, 429, cors);
       }
       switch (url.pathname) {
@@ -1277,13 +1621,16 @@ export default {
         case "/tts-human/riya": return await handleTtsHuman(request, env, cors, "riya");
         case "/stt": return await handleSTT(request, env, cors);
         case "/vision": return await handleVision(request, env, cors);
+        case "/creative": return await handleCreative(request, env, cors);
         case "/document": return await handleDocument(request, env, cors);
         default: return json({ error: "Not found" }, 404, cors);
       }
     } catch (e) {
       console.error("worker error:", e?.stack || e);
       const detail = env.HIDE_ERRORS === "1" ? "" : " [" + scrub(e?.message) + "]";
-      return json({ error: "Server error" + detail }, 500, cors);
+      return url.pathname === "/stt"
+        ? json({ text:"", confidence:null, engine:"none", language:"hi", reason:"worker 500", error:"Server error" + detail }, 500, cors)
+        : json({ error: "Server error" + detail }, 500, cors);
     }
   }
 };
