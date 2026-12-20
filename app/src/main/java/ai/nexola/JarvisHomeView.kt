@@ -282,15 +282,18 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
             gravity = Gravity.CENTER
             background = hudPanel()
         }
-        listOf("HOME", "CHAT", "VOICE", "TOOLS", "MORE").forEach { destination ->
+        listOf("HOME", "CHAT", "BUSINESS", "VOICE", "TOOLS", "MORE").forEach { destination ->
             row.addView(TextView(context).apply {
                 text = destination
-                textSize = 8f
-                letterSpacing = 0.02f
+                textSize = 7f
+                letterSpacing = 0.01f
                 gravity = Gravity.CENTER
                 setTextColor(if (destination == "HOME") cyan else muted)
-                setPadding(dp(3), dp(14), dp(3), dp(14))
-                setOnClickListener { listener?.onNavigation(destination) }
+                setPadding(dp(1), dp(14), dp(1), dp(14))
+                setOnClickListener {
+                    if (destination == "BUSINESS") listener?.onAction("FRIDAY_BUSINESS")
+                    else listener?.onNavigation(destination)
+                }
             }, LinearLayout.LayoutParams(0, dp(44), 1f))
         }
         root.addView(row, match())
