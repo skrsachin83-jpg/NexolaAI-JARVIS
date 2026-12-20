@@ -133,6 +133,14 @@ class JarvisMoreView(context: Context) : LinearLayout(context) {
         addOption(list, "PRIVACY",
             "Review privacy and data controls", "PRIVACY")
 
+        addSection(list, "HELP & SUPPORT")
+
+        addOption(list, "HELP & SUPPORT",
+            "अपनी समस्या बोलकर या लिखकर बताएं; Nexula उपलब्ध संदर्भ देखकर मदद करेगी", "HELP_SUPPORT")
+
+        addOption(list, "LISTEN TO USER MANUAL",
+            "Nexula के मुख्य विकल्प और उनका उपयोग आवाज़ में सुनें", "LISTEN_MANUAL")
+
         addOption(list, "ABOUT NEXULA",
             "Assistant information and version", "ABOUT")
     }

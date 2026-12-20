@@ -2255,6 +2255,15 @@ speechRecognizerActive = false
             }
 
             "RIYA_CHECK_INS" -> showRiyaCheckInSettings()
+            "HELP_SUPPORT" -> {
+                showScreen("CHAT")
+                chatView?.setDraftMessage(
+                    "Nexula, mujhe Help & Support chahiye. Meri pehle se available conversation, saved memory aur project context ko pehle dekho. Jo naam ya details pehle se pata hain, unhe dobara mat poochho. Seedha meri problem samjho, mere liye sahi agla step batao, aur sirf tab ek chhota sawal poochho jab koi zaroori detail sach mein missing ho."
+                )
+            }
+            "LISTEN_MANUAL" -> speakText(
+                "Nexula user manual. Home par aapko assistant ka main dashboard milta hai. Chat mein aap type karke sawal pooch sakte hain. Voice screen par microphone se live baat kar sakte hain. Wake Word settings mein background listening ko apni marzi se on ya off karein; Wake Word default se off rehta hai. Vision se image ka analysis aur image creation ke tools khol sakte hain. Tools aur More mein phone tools, voice settings, memory, privacy aur permissions milte hain. Business option se Friday Business Manager khulta hai, jahan SANDAR COLLECTION ke products aur orders dekhe ja sakte hain. Business ke live data ke liye secure Worker setup aur owner login zaroori hai. Help and Support mein apni dikkat batayein. Nexula ko pehle se available context ka use karna chahiye aur wahi naam ya jaankari baar baar nahi poochhni chahiye. Agar koi zaroori jaankari nahi hai, to sirf ek seedha sawal poochha jayega. Dhanyavaad, Sir."
+            )
             "CHAT_HISTORY" -> showChatHistory()
             "MEMORY_SETTINGS" -> showMemorySettings()
 
