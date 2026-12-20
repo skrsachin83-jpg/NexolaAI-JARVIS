@@ -10,7 +10,15 @@ class PermissionManager(
         val tool = plan.toolId ?: return Authorization.DENY
         if (tool !in avatar.allowedTools) return Authorization.DENY
         val definition = registry.find(tool) ?: return Authorization.DENY
-        if ((plan.requiresConfirmation || definition.requiresConfirmation) && !userConfirmed) {
+        val mandatoryConfirmation = tool in setOf(
+            ToolId.DIAL,
+            ToolId.SMS_COMPOSE,
+            ToolId.CALENDAR_WRITE,
+            ToolId.LOCATION_READ,
+            ToolId.MEMORY_SAVE,
+            ToolId.MEMORY_DELETE
+        )
+        if ((mandatoryConfirmation || plan.requiresConfirmation || definition.requiresConfirmation) && !userConfirmed) {
             return Authorization.CONFIRMATION_REQUIRED
         }
         return Authorization.ALLOW
