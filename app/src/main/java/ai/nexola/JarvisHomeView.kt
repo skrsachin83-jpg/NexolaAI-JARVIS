@@ -62,6 +62,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         buildHeader()
         buildReactor()
         buildActions()
+        buildBusinessShortcut()
         buildWakeWord()
         buildNavigation()
     }
@@ -164,6 +165,16 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         renderActions(activeAvatar)
     }
 
+    private fun buildBusinessShortcut() {
+        root.addView(sectionTitle("YOUR BUSINESS"), match())
+        root.addView(
+            actionPanel("▣", "SANDAR COLLECTION • BUSINESS MANAGER", "FRIDAY_BUSINESS"),
+            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(64)).apply {
+                setMargins(dp(4), dp(4), dp(4), dp(4))
+            }
+        )
+    }
+
     private fun renderActions(avatar: ai.nexola.jarvis.Avatar) {
         if (!::actionsContainer.isInitialized) return
         actionsContainer.removeAllViews()
@@ -174,7 +185,6 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
                 Triple("⌘", "PHONE ASSIST", "PHONE"),
                 Triple("▤", "MEMORY & NOTES", "JARVIS_MEMORY"),
                 Triple("♡", "DATING ASSISTANT", "JARVIS_DATING"),
-                Triple("▣", "FRIDAY BUSINESS MANAGER", "FRIDAY_BUSINESS")
             )
             ai.nexola.jarvis.Avatar.FRIDAY -> listOf(
                 Triple("⌕", "LIVE WEB SEARCH", "FRIDAY_WEB"),
