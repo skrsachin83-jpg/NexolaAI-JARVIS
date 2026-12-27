@@ -327,6 +327,7 @@ class MainActivity : Activity() {
                         "JARVIS_MEMORY" -> { showScreen("CHAT"); chatView?.setDraftMessage("मेरी saved memory और notes में मदद करो।") }
                         "JARVIS_DATING" -> startActivity(Intent(this@MainActivity, DatingAssistantActivity::class.java))
                         "FRIDAY_BUSINESS" -> startActivity(Intent(this@MainActivity, FridayBusinessActivity::class.java))
+                        "MARKET_ANALYZER" -> startActivity(Intent(this@MainActivity, MarketAnalyzerActivity::class.java))
                         "FRIDAY_WEB" -> { showScreen("CHAT"); chatView?.setDraftMessage("इस विषय पर ताज़ा web search करो: ") }
                         "FRIDAY_YOUTUBE" -> { showScreen("CHAT"); chatView?.setDraftMessage("YouTube पर खोजो: ") }
                         "FRIDAY_TRANSLATE" -> { showScreen("CHAT"); chatView?.setDraftMessage("इसे translate करो: ") }
