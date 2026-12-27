@@ -47,11 +47,6 @@
             android:label="Friday Business Manager" />
 
         <activity
-            android:name=".MarketAnalyzerActivity"
-            android:exported="false"
-            android:label="Market Analyzer" />
-
-        <activity
             android:name=".DatingAssistantActivity"
             android:exported="false"
             android:label="JARVIS Dating Assistant" />
