@@ -63,6 +63,7 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         buildReactor()
         buildActions()
         buildBusinessShortcut()
+        buildMarketAnalyzerShortcut()
         buildWakeWord()
         buildNavigation()
     }
@@ -169,6 +170,16 @@ class JarvisHomeView(context: Context) : FrameLayout(context) {
         root.addView(sectionTitle("YOUR BUSINESS"), match())
         root.addView(
             actionPanel("▣", "SANDAR COLLECTION • BUSINESS MANAGER", "FRIDAY_BUSINESS"),
+            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(64)).apply {
+                setMargins(dp(4), dp(4), dp(4), dp(4))
+            }
+        )
+    }
+
+    private fun buildMarketAnalyzerShortcut() {
+        root.addView(sectionTitle("MARKET ANALYSIS"), match())
+        root.addView(
+            actionPanel("⌁", "NIFTY & BANKNIFTY • MARKET ANALYZER", "MARKET_ANALYZER"),
             LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(64)).apply {
                 setMargins(dp(4), dp(4), dp(4), dp(4))
             }
